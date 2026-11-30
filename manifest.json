@@ -1,0 +1,9 @@
+{
+  "name": "RoR2CharacterHue",
+  "version_number": "0.1.0",
+  "website_url": "",
+  "description": "Change each survivor's signature color with a hue shift. Commando first.",
+  "dependencies": [
+    "bbepis-BepInExPack-5.4.2117"
+  ]
+}

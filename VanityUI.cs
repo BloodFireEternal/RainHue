@@ -1,0 +1,340 @@
+using BepInEx.Configuration;
+using RoR2;
+using RoR2.UI;
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace RoR2CharacterHue
+{
+    /// <summary>
+    /// The PALETTE button (character select) and the VANITY panel, styled after Risk of Rain 2's UI:
+    /// dark translucent panels, thin pale-blue outlines, small caps labels.
+    /// Tabs: BODY (3 color sliders) and one per skill (what color it follows + Attack color).
+    /// </summary>
+    internal class VanityUI : MonoBehaviour
+    {
+        // ---- RoR2-style palette ----
+        private static readonly Color PanelBg = new Color(0.04f, 0.055f, 0.08f, 0.93f);
+        private static readonly Color Outline = new Color(0.72f, 0.84f, 0.96f, 0.45f);
+        private static readonly Color Accent = new Color(0.80f, 0.92f, 1.00f, 1f);
+        private static readonly Color Dim = new Color(0.60f, 0.68f, 0.78f, 1f);
+        private static readonly Color BtnBg = new Color(0.11f, 0.15f, 0.20f, 0.96f);
+        private static readonly Color BtnSel = new Color(0.62f, 0.78f, 0.94f, 0.98f);
+        private static readonly Color Ink = new Color(0.04f, 0.06f, 0.09f, 1f);
+
+        private static readonly string[] TabNames = { "BODY", "PRIMARY", "SECONDARY", "UTILITY", "SPECIAL" };
+        private static readonly string[] FollowNames = { "OFF", "COLOR 1", "COLOR 2", "COLOR 3", "ATTACK" };
+
+        private Canvas canvas;
+        private RectTransform paletteButton, panel, content;
+        private bool open;
+        private int tab; // 0 = body, 1..4 = skills
+        private SurvivorProfile profile;
+        private TMP_FontAsset font;
+        private Sprite rainbow;
+        private float nextCheck;
+
+        private void Awake()
+        {
+            var go = gameObject;
+            canvas = go.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 500;
+            var scaler = go.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
+            go.AddComponent<GraphicRaycaster>();
+            BuildPaletteButton();
+            paletteButton.gameObject.SetActive(false);
+        }
+
+        private void Update()
+        {
+            if (Time.unscaledTime < nextCheck) return;
+            nextCheck = Time.unscaledTime + 0.5f;
+
+            bool lobby = FindObjectOfType<CharacterSelectController>() != null;
+            if (lobby) ModelRecolor.RefreshAll(false); // new lobby models (survivor swaps) get recolored
+            if (!lobby && open) Close();
+            paletteButton.gameObject.SetActive(lobby && !open);
+        }
+
+        // ------------------------------------------------------------------ open / close
+
+        private void Open()
+        {
+            profile = null;
+            foreach (var m in FindObjectsOfType<CharacterModel>())
+            {
+                profile = Plugin.FindProfile(m.gameObject.name);
+                if (profile != null) break;
+            }
+            if (profile == null) profile = Plugin.Profiles[0];
+
+            if (font == null)
+                foreach (var t in FindObjectsOfType<HGTextMeshProUGUI>())
+                    if (t.font != null) { font = t.font; break; }
+
+            if (panel == null) BuildPanel();
+            open = true;
+            panel.gameObject.SetActive(true);
+            paletteButton.gameObject.SetActive(false);
+            Rebuild();
+        }
+
+        private void Close()
+        {
+            open = false;
+            if (panel != null) panel.gameObject.SetActive(false);
+        }
+
+        // ------------------------------------------------------------------ static chrome
+
+        private void BuildPaletteButton()
+        {
+            var rt = NewRect("PaletteButton", transform);
+            rt.anchorMin = rt.anchorMax = Vector2.zero;
+            rt.pivot = Vector2.zero;
+            rt.anchoredPosition = new Vector2(40, 40);
+            rt.sizeDelta = new Vector2(190, 54);
+            Frame(rt);
+            AddButton(rt, BtnBg, Open);
+            var stripe = NewRect("stripe", rt); Place(stripe, 0, 0, 5, 54); stripe.gameObject.AddComponent<Image>().color = Accent;
+            Label(rt, "PALETTE", 22, 0, 12, 160, 30, 24, Accent, TextAlignmentOptions.Left);
+            paletteButton = rt;
+        }
+
+        private void BuildPanel()
+        {
+            panel = NewRect("VanityPanel", transform);
+            panel.anchorMin = panel.anchorMax = new Vector2(1, 0.5f);
+            panel.pivot = new Vector2(1, 0.5f);
+            panel.anchoredPosition = new Vector2(-40, 0);
+            panel.sizeDelta = new Vector2(580, 760);
+            panel.gameObject.AddComponent<Image>().color = PanelBg;
+            Frame(panel);
+
+            var stripe = NewRect("stripe", panel); Place(stripe, 0, 0, 6, 760); stripe.gameObject.AddComponent<Image>().color = Accent;
+            content = NewRect("content", panel);
+            Place(content, 0, 0, 580, 760);
+        }
+
+        // ------------------------------------------------------------------ dynamic content
+
+        private void Rebuild()
+        {
+            for (int i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
+
+            Label(content, "VANITY", 34, 34, 18, 400, 44, 36, Accent, TextAlignmentOptions.Left);
+            Label(content, profile.Display.ToUpperInvariant(), 34, 62, 18, 400, 24, 18, Dim, TextAlignmentOptions.Left);
+            Divider(content, 34, 98, 512);
+
+            // tabs
+            for (int i = 0; i < TabNames.Length; i++)
+            {
+                int idx = i;
+                var b = MakeButton(content, TabNames[i], 34 + i * 103, 112, 98, 38, 15, tab == i);
+                b.onClick.AddListener(() => { tab = idx; Rebuild(); });
+            }
+
+            if (tab == 0) BuildBodyTab(); else BuildSkillTab(tab - 1);
+
+            // footer
+            Divider(content, 34, 676, 512);
+            MakeButton(content, "RESET", 34, 692, 150, 44, 18, false).onClick.AddListener(() =>
+            {
+                profile.Reset(); Plugin.OnProfileChanged(); Rebuild();
+            });
+            MakeButton(content, "CLOSE", 396, 692, 150, 44, 18, false).onClick.AddListener(Close);
+        }
+
+        private void BuildBodyTab()
+        {
+            Label(content, "SUIT & PARTS", 34, 170, 18, 400, 24, 16, Dim, TextAlignmentOptions.Left);
+            HueRow("PRIMARY COLOR", "suit", profile.RegionHue[0], 48, 200);
+            HueRow("SECONDARY COLOR", "extra parts", profile.RegionHue[1], 215, 310);
+            HueRow("TERTIARY COLOR", "edges & marks", profile.RegionHue[2], 300, 420);
+            Label(content, "Each slider replaces that region's hue with exactly the color shown.\nOFF keeps the original look.",
+                34, 540, 18, 512, 60, 15, Dim, TextAlignmentOptions.TopLeft);
+        }
+
+        private void BuildSkillTab(int slot)
+        {
+            Label(content, TabNames[slot + 1] + " SKILL COLOR", 34, 170, 18, 400, 24, 16, Dim, TextAlignmentOptions.Left);
+            Label(content, "FOLLOWS", 34, 204, 18, 300, 24, 18, Accent, TextAlignmentOptions.Left);
+            for (int i = 0; i < FollowNames.Length; i++)
+            {
+                int val = i;
+                var b = MakeButton(content, FollowNames[i], 34 + i * 103, 236, 98, 42, 14, profile.Follow[slot].Value == i);
+                b.onClick.AddListener(() => { profile.Follow[slot].Value = val; Plugin.OnProfileChanged(); Rebuild(); });
+            }
+            Label(content, "COLOR 1/2/3 = your body colors.  ATTACK = the separate attack color below.",
+                34, 288, 18, 512, 40, 14, Dim, TextAlignmentOptions.TopLeft);
+
+            Divider(content, 34, 340, 512);
+            HueRow("ATTACK COLOR", "recolors all FX that follow it", profile.AttackHue, 190, 356);
+        }
+
+        // One labelled hue slider + swatch + ON/OFF toggle.
+        private void HueRow(string title, string sub, ConfigEntry<int> entry, int defaultHue, float y)
+        {
+            Label(content, title, 34, y, 18, 300, 26, 20, Accent, TextAlignmentOptions.Left);
+            Label(content, sub, 250, y + 3, 18, 296, 22, 14, Dim, TextAlignmentOptions.Right);
+
+            var frame = NewRect("frame", content); Place(frame, 32, y + 34, 384, 30);
+            frame.gameObject.AddComponent<Image>().color = Outline;
+
+            var sr = NewRect("slider", content); Place(sr, 34, y + 36, 380, 26);
+            var track = sr.gameObject.AddComponent<Image>();
+            track.sprite = Rainbow();
+            var slider = sr.gameObject.AddComponent<Slider>();
+
+            var area = NewRect("area", sr);
+            area.anchorMin = Vector2.zero; area.anchorMax = Vector2.one;
+            area.offsetMin = new Vector2(5, 0); area.offsetMax = new Vector2(-5, 0);
+            var handle = NewRect("handle", area);
+            handle.anchorMin = new Vector2(0, 0); handle.anchorMax = new Vector2(0, 1);
+            handle.sizeDelta = new Vector2(10, 10);
+            var handleImg = handle.gameObject.AddComponent<Image>();
+            handleImg.color = Color.white;
+
+            slider.handleRect = handle;
+            slider.targetGraphic = handleImg;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = 0; slider.maxValue = 359; slider.wholeNumbers = true;
+            slider.SetValueWithoutNotify(entry.Value >= 0 ? entry.Value : defaultHue);
+
+            var swatch = NewRect("swatch", content); Place(swatch, 426, y + 34, 30, 30);
+            var swImg = swatch.gameObject.AddComponent<Image>();
+            var swFrame = NewRect("swf", swatch); swFrame.anchorMin = Vector2.zero; swFrame.anchorMax = Vector2.one;
+            swFrame.offsetMin = new Vector2(-2, -2); swFrame.offsetMax = new Vector2(2, 2);
+            swFrame.SetAsFirstSibling(); swFrame.gameObject.AddComponent<Image>().color = Outline;
+
+            Action refresh = () =>
+            {
+                bool on = entry.Value >= 0;
+                track.color = on ? Color.white : new Color(1, 1, 1, 0.35f);
+                swImg.color = on ? Color.HSVToRGB(slider.value / 359f * 0.9999f, 0.85f, 1f) : new Color(0.25f, 0.28f, 0.32f, 1f);
+            };
+            refresh();
+
+            slider.onValueChanged.AddListener(v =>
+            {
+                entry.Value = Mathf.RoundToInt(v);
+                refresh();
+                Plugin.OnProfileChanged();
+            });
+
+            var toggle = MakeButton(content, entry.Value >= 0 ? "ON" : "OFF", 470, y + 34, 76, 30, 15, entry.Value >= 0);
+            toggle.onClick.AddListener(() =>
+            {
+                entry.Value = entry.Value >= 0 ? -1 : Mathf.RoundToInt(slider.value);
+                Plugin.OnProfileChanged();
+                Rebuild();
+            });
+        }
+
+        // ------------------------------------------------------------------ UI helpers
+
+        private Sprite Rainbow()
+        {
+            if (rainbow != null) return rainbow;
+            var t = new Texture2D(360, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int i = 0; i < 360; i++) t.SetPixel(i, 0, Color.HSVToRGB(i / 360f, 0.85f, 1f));
+            t.Apply();
+            rainbow = Sprite.Create(t, new Rect(0, 0, 360, 1), new Vector2(0.5f, 0.5f));
+            return rainbow;
+        }
+
+        private static RectTransform NewRect(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            return go.GetComponent<RectTransform>();
+        }
+
+        private static void Place(RectTransform rt, float x, float y, float w, float h)
+        {
+            rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
+            rt.pivot = new Vector2(0, 1);
+            rt.anchoredPosition = new Vector2(x, -y);
+            rt.sizeDelta = new Vector2(w, h);
+        }
+
+        private static void Frame(RectTransform rt)
+        {
+            // four 2px edges = thin pale outline
+            Edge(rt, "t", 0, 1, 0, 1, 0, 0, 0, -2, true);
+            Edge(rt, "b", 0, 0, 0, 0, 0, 0, 0, 2, true);
+            Edge(rt, "l", 0, 0, 0, 1, 0, 0, 2, 0, false);
+            Edge(rt, "r", 1, 0, 1, 1, 0, 0, 2, 0, false);
+        }
+
+        private static void Edge(RectTransform parent, string n, float ax0, float ay0, float ax1, float ay1,
+                                 float ox, float oy, float w, float h, bool horizontal)
+        {
+            var e = NewRect("edge_" + n, parent);
+            e.anchorMin = new Vector2(ax0, ay0);
+            e.anchorMax = new Vector2(horizontal ? 1 : ax1, horizontal ? ay1 : 1);
+            e.offsetMin = Vector2.zero; e.offsetMax = Vector2.zero;
+            if (horizontal) { e.pivot = new Vector2(0.5f, ay0); e.sizeDelta = new Vector2(0, 2); }
+            else { e.pivot = new Vector2(ax0, 0.5f); e.sizeDelta = new Vector2(2, 0); }
+            var img = e.gameObject.AddComponent<Image>();
+            img.color = Outline; img.raycastTarget = false;
+        }
+
+        private static void Divider(RectTransform parent, float x, float y, float w)
+        {
+            var d = NewRect("divider", parent); Place(d, x, y, w, 2);
+            var img = d.gameObject.AddComponent<Image>(); img.color = Outline; img.raycastTarget = false;
+        }
+
+        private TMP_Text Label(RectTransform parent, string text, float x, float y, float _, float w, float h,
+                               float size, Color color, TextAlignmentOptions align)
+        {
+            var rt = NewRect("label", parent);
+            Place(rt, x, y, w, h);
+            var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
+            if (font != null) t.font = font;
+            t.text = text; t.fontSize = size; t.color = color; t.alignment = align;
+            t.raycastTarget = false; t.enableWordWrapping = true;
+            return t;
+        }
+
+        private static void AddButton(RectTransform rt, Color bg, UnityEngine.Events.UnityAction onClick)
+        {
+            var img = rt.gameObject.GetComponent<Image>() ?? rt.gameObject.AddComponent<Image>();
+            img.color = bg;
+            var b = rt.gameObject.AddComponent<Button>();
+            b.targetGraphic = img;
+            var c = b.colors;
+            c.normalColor = new Color(0.85f, 0.85f, 0.85f);
+            c.highlightedColor = Color.white;
+            c.pressedColor = new Color(0.65f, 0.65f, 0.65f);
+            b.colors = c;
+            b.onClick.AddListener(onClick);
+        }
+
+        private Button MakeButton(RectTransform parent, string text, float x, float y, float w, float h,
+                                  float size, bool selected)
+        {
+            var rt = NewRect("btn_" + text, parent);
+            Place(rt, x, y, w, h);
+            var img = rt.gameObject.AddComponent<Image>();
+            img.color = selected ? BtnSel : BtnBg;
+            var b = rt.gameObject.AddComponent<Button>();
+            b.targetGraphic = img;
+            var c = b.colors;
+            c.normalColor = new Color(0.85f, 0.85f, 0.85f);
+            c.highlightedColor = Color.white;
+            c.pressedColor = new Color(0.65f, 0.65f, 0.65f);
+            b.colors = c;
+            Frame(rt);
+            Label(rt, text, 0, 0, 0, w, h, size, selected ? Ink : Accent, TextAlignmentOptions.Center);
+            return b;
+        }
+    }
+}

@@ -59,6 +59,11 @@ namespace RoR2CharacterHue
             bool lobby = FindObjectOfType<CharacterSelectController>() != null;
             if (lobby) ModelRecolor.RefreshAll(false); // new lobby models (survivor swaps) get recolored
             if (!lobby && open) Close();
+            if (open)
+            {
+                var now = ModelRecolor.ProfileInScene();
+                if (now != null && now != profile) { profile = now; Rebuild(); }
+            }
             paletteButton.gameObject.SetActive(lobby && !open);
         }
 
@@ -66,13 +71,7 @@ namespace RoR2CharacterHue
 
         private void Open()
         {
-            profile = null;
-            foreach (var m in FindObjectsOfType<CharacterModel>())
-            {
-                profile = Plugin.FindProfile(m.gameObject.name);
-                if (profile != null) break;
-            }
-            if (profile == null) profile = Plugin.Profiles[0];
+            profile = ModelRecolor.ProfileInScene() ?? Plugin.Profiles[0];
 
             if (font == null)
                 foreach (var t in FindObjectsOfType<HGTextMeshProUGUI>())
@@ -154,10 +153,10 @@ namespace RoR2CharacterHue
         private void BuildBodyTab()
         {
             Label(content, "PARTS", 34, 164, 18, 400, 24, 16, Dim, TextAlignmentOptions.Left);
-            HueRow("SUIT", "main body", profile.PartHue[0], 48, 190);
-            HueRow("BUBBLE", "visor / glass", profile.PartHue[1], 200, 292);
-            HueRow("LIGHTS", "glowing parts", profile.PartHue[2], 120, 394);
-            HueRow("GUNS", "weapons", profile.PartHue[3], 0, 496);
+            HueRow("SUIT", "main body", profile.PartHue[0], 48, 190, profile.Present[0]);
+            HueRow("BUBBLE", "visor / glass", profile.PartHue[1], 200, 292, profile.Present[1]);
+            HueRow("LIGHTS", "glowing parts", profile.PartHue[2], 120, 394, profile.Present[2]);
+            HueRow("GUNS", "weapons", profile.PartHue[3], 0, 496, profile.Present[3]);
             Label(content, "A slider sets that part to exactly the color shown. OFF keeps the original look.",
                 34, 598, 18, 512, 44, 14, Dim, TextAlignmentOptions.TopLeft);
         }
@@ -179,11 +178,11 @@ namespace RoR2CharacterHue
             HueRow("ATTACK COLOR", "recolors all FX that follow it", profile.AttackHue, 190, 356);
         }
 
-        // One labelled hue slider + swatch + ON/OFF toggle.
-        private void HueRow(string title, string sub, ConfigEntry<int> entry, int defaultHue, float y)
+        // One labelled hue slider + swatch + ON/OFF toggle. The toggle and slider stay in sync live.
+        private void HueRow(string title, string sub, ConfigEntry<int> entry, int defaultHue, float y, bool present = true)
         {
             Label(content, title, 34, y, 18, 300, 26, 20, Accent, TextAlignmentOptions.Left);
-            Label(content, sub, 250, y + 3, 18, 296, 22, 14, Dim, TextAlignmentOptions.Right);
+            Label(content, present ? sub : "not on this survivor", 250, y + 3, 18, 296, 22, 14, Dim, TextAlignmentOptions.Right);
 
             var frame = NewRect("frame", content); Place(frame, 32, y + 34, 384, 30);
             frame.gameObject.AddComponent<Image>().color = Outline;
@@ -214,27 +213,34 @@ namespace RoR2CharacterHue
             swFrame.offsetMin = new Vector2(-2, -2); swFrame.offsetMax = new Vector2(2, 2);
             swFrame.SetAsFirstSibling(); swFrame.gameObject.AddComponent<Image>().color = Outline;
 
+            var toggle = MakeButton(content, "OFF", 470, y + 34, 76, 30, 15, false);
+            var toggleBg = (Image)toggle.targetGraphic;
+            var toggleText = toggle.GetComponentInChildren<TMP_Text>();
+
+            // Single place that makes every visual match the saved value.
             Action refresh = () =>
             {
                 bool on = entry.Value >= 0;
                 track.color = on ? Color.white : new Color(1, 1, 1, 0.35f);
-                swImg.color = on ? Color.HSVToRGB(slider.value / 359f * 0.9999f, 0.85f, 1f) : new Color(0.25f, 0.28f, 0.32f, 1f);
+                swImg.color = on ? Color.HSVToRGB(Mathf.Clamp01(slider.value / 360f), 0.85f, 1f) : new Color(0.25f, 0.28f, 0.32f, 1f);
+                toggleBg.color = on ? BtnSel : BtnBg;
+                if (toggleText != null) { toggleText.text = on ? "ON" : "OFF"; toggleText.color = on ? Ink : Accent; }
             };
             refresh();
 
             slider.onValueChanged.AddListener(v =>
             {
-                entry.Value = Mathf.RoundToInt(v);
+                entry.Value = Mathf.RoundToInt(v); // dragging switches the part ON
                 refresh();
                 Plugin.OnProfileChanged();
             });
 
-            var toggle = MakeButton(content, entry.Value >= 0 ? "ON" : "OFF", 470, y + 34, 76, 30, 15, entry.Value >= 0);
             toggle.onClick.AddListener(() =>
             {
-                entry.Value = entry.Value >= 0 ? -1 : Mathf.RoundToInt(slider.value);
+                if (entry.Value >= 0) entry.Value = -1;                       // ON -> OFF (vanilla)
+                else entry.Value = Mathf.RoundToInt(slider.value);            // OFF -> ON at the slider's color
+                refresh();
                 Plugin.OnProfileChanged();
-                Rebuild();
             });
         }
 

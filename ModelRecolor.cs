@@ -4,10 +4,11 @@ using UnityEngine;
 
 namespace RoR2CharacterHue
 {
-    /// <summary>Applies part colors to CharacterModels (in-run and lobby display models).</summary>
+    /// <summary>Applies part colors to CharacterModels (in-run and lobby display models), skin-aware.</summary>
     internal static class ModelRecolor
     {
         private static readonly Dictionary<CharacterModel, Material[]> Originals = new Dictionary<CharacterModel, Material[]>();
+        private static readonly Dictionary<CharacterModel, Material[]> LastSet = new Dictionary<CharacterModel, Material[]>();
         private static readonly Dictionary<CharacterModel, long> Applied = new Dictionary<CharacterModel, long>();
         private static readonly HashSet<string> Dumped = new HashSet<string>();
 
@@ -19,34 +20,64 @@ namespace RoR2CharacterHue
 
             int[] hues = profile.PartHues();
             long key = ((hues[0] + 1L) * 361 + hues[1] + 1) * 361 * 361 + (hues[2] + 1) * 361 + hues[3] + 1;
-            if (!force && Applied.TryGetValue(model, out long done) && done == key) return;
 
+            // Skin changes replace the renderer materials with the new skin's own. Detect that and
+            // treat whatever we did NOT put there as the new original.
             if (!Originals.TryGetValue(model, out var orig) || orig.Length != infos.Length)
             {
                 orig = new Material[infos.Length];
-                for (int i = 0; i < infos.Length; i++) orig[i] = infos[i].defaultMaterial;
                 Originals[model] = orig;
+                LastSet[model] = new Material[infos.Length];
+            }
+            var last = LastSet[model];
+            bool skinChanged = false;
+            for (int i = 0; i < infos.Length; i++)
+            {
+                var cur = infos[i].defaultMaterial;
+                if (cur != null && cur != last[i]) { orig[i] = cur; skinChanged = true; }
             }
 
-            bool dump = Dumped.Add(model.gameObject.name);
+            if (!force && !skinChanged && Applied.TryGetValue(model, out long done) && done == key) return;
+
+            string sig = model.gameObject.name + "|";
+            foreach (var m in orig) sig += (m != null ? m.name : "-") + ",";
+            bool dump = Dumped.Add(sig);
+
+            bool hasBubble = false, hasGuns = false, hasGlow = false;
             int glow = hues[(int)Part.Lights];
             for (int i = 0; i < infos.Length; i++)
             {
                 var info = infos[i];
                 if (orig[i] == null) continue;
                 var part = PartClassifier.Classify(info.renderer, orig[i]);
+                if (part == Part.Bubble) hasBubble = true;
+                if (part == Part.Guns) hasGuns = true;
+                if (HasGlow(orig[i])) hasGlow = true;
                 if (dump) Plugin.Log.LogInfo($"[Parts] {model.gameObject.name}: " + PartClassifier.Describe(info.renderer, orig[i], part));
 
-                int main = part == Part.Lights ? -1 : hues[(int)part];
+                int main = hues[(int)part];
                 var mat = HueUtil.RecolorMaterial(orig[i], main, glow, false);
                 info.defaultMaterial = mat;
                 if (info.renderer != null) info.renderer.sharedMaterial = mat;
                 infos[i] = info; // RendererInfo is a struct
+                last[i] = mat;
             }
+            profile.Present[(int)Part.Bubble] = hasBubble;
+            profile.Present[(int)Part.Guns] = hasGuns;
+            profile.Present[(int)Part.Lights] = hasGlow;
             Applied[model] = key;
         }
 
-        /// <summary>Re-applies to every matching model currently in the scene (lobby preview, live edits).</summary>
+        private static bool HasGlow(Material m)
+        {
+            foreach (var p in new[] { "_EmColor", "_EmissionColor" })
+                if (m.HasProperty(p)) { var c = m.GetColor(p); if (Mathf.Max(c.r, c.g, c.b) > 0.02f) return true; }
+            foreach (var p in new[] { "_EmTex", "_EmissionTex" })
+                if (m.HasProperty(p) && m.GetTexture(p) != null) return true;
+            return false;
+        }
+
+        /// <summary>Re-applies to every matching model currently in the scene (lobby preview, live edits, skin swaps).</summary>
         public static void RefreshAll(bool force)
         {
             foreach (var model in Object.FindObjectsOfType<CharacterModel>())
@@ -57,6 +88,17 @@ namespace RoR2CharacterHue
                 if (body != null && !Plugin.IsLocalPlayerBody(body)) continue;
                 Apply(model, profile, force);
             }
+        }
+
+        /// <summary>The profile of the survivor currently shown in the lobby, or null.</summary>
+        public static SurvivorProfile ProfileInScene()
+        {
+            foreach (var model in Object.FindObjectsOfType<CharacterModel>())
+            {
+                var profile = Plugin.FindProfile(model.gameObject.name);
+                if (profile != null && (model.body == null || Plugin.IsLocalPlayerBody(model.body))) return profile;
+            }
+            return null;
         }
     }
 }

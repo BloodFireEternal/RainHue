@@ -1,4 +1,5 @@
 using BepInEx.Configuration;
+using System;
 
 namespace RoR2CharacterHue
 {
@@ -13,6 +14,8 @@ namespace RoR2CharacterHue
         public readonly string[] NamePrefixes;
         public readonly ConfigEntry<int>[] PartHue = new ConfigEntry<int>[4];
         public readonly ConfigEntry<int> AttackHue;
+        /// <summary>Which parts were found on the survivor's current model (filled in when a model is recolored).</summary>
+        public readonly bool[] Present = { true, true, true, true };
         public readonly ConfigEntry<int>[] Follow = new ConfigEntry<int>[4]; // Primary, Secondary, Utility, Special
 
         private static readonly int[] DefaultFollow = { 4, 4, 1, 3 };
@@ -35,7 +38,7 @@ namespace RoR2CharacterHue
 
         public bool Matches(string objectName)
         {
-            foreach (var p in NamePrefixes) if (objectName.StartsWith(p)) return true;
+            foreach (var p in NamePrefixes) if (objectName.StartsWith(p, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
 

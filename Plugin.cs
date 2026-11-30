@@ -13,7 +13,7 @@ namespace RoR2CharacterHue
     {
         public const string Guid = "com.kasai.ror2characterhue";
         public const string Name = "RoR2CharacterHue";
-        public const string Version = "0.3.0";
+        public const string Version = "0.4.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> DebugFx;
@@ -28,7 +28,7 @@ namespace RoR2CharacterHue
             // Every vanilla survivor. Prefixes cover the body, the lobby display and the model name.
             AddSurvivor("Commando", "Commando");
             AddSurvivor("Huntress", "Huntress");
-            AddSurvivor("Bandit", "Bandit2");
+            AddSurvivor("Bandit", "Bandit2", "Bandit");
             AddSurvivor("MUL-T", "Toolbot");
             AddSurvivor("Engineer", "Engi");
             AddSurvivor("Artificer", "Mage");
@@ -37,11 +37,12 @@ namespace RoR2CharacterHue
             AddSurvivor("Loader", "Loader");
             AddSurvivor("Acrid", "Croco");
             AddSurvivor("Captain", "Captain");
-            AddSurvivor("Railgunner", "Railgunner");
+            AddSurvivor("Railgunner", "Railgunner", "RailGunner");
             AddSurvivor("Void Fiend", "VoidSurvivor");
             AddSurvivor("Seeker", "Seeker");
             AddSurvivor("Chef", "Chef");
             AddSurvivor("False Son", "FalseSon");
+            AddSurvivor("Heretic", "Heretic");
 
             CharacterBody.onBodyStartGlobal += OnBodyStart;
             new Harmony(Guid).PatchAll(typeof(FxPatches));
@@ -55,8 +56,12 @@ namespace RoR2CharacterHue
 
         private void OnDestroy() => CharacterBody.onBodyStartGlobal -= OnBodyStart;
 
-        private void AddSurvivor(string display, string id) =>
-            Profiles.Add(new SurvivorProfile(Config, display, id + "Body", id + "Display", "mdl" + id));
+        private void AddSurvivor(string display, params string[] ids)
+        {
+            var prefixes = new List<string>();
+            foreach (var id in ids) { prefixes.Add(id + "Body"); prefixes.Add(id + "Display"); prefixes.Add("mdl" + id); }
+            Profiles.Add(new SurvivorProfile(Config, display, prefixes.ToArray()));
+        }
 
         internal static SurvivorProfile FindProfile(string objectName)
         {

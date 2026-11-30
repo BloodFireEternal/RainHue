@@ -1,10 +1,13 @@
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using HarmonyLib;
 using RoR2;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using UnityEngine;
 
 namespace RoR2EnemyHue
@@ -19,9 +22,15 @@ namespace RoR2EnemyHue
     {
         public const string Guid = "com.kasai.ror2enemyhue";
         public const string Name = "RoR2EnemyHue";
-        public const string Version = "0.3.0";
+        public const string Version = "0.4.0";
 
         internal static ManualLogSource Log;
+        internal static Plugin Instance;
+        internal bool FxEnabled => enabled.Value && recolorFx.Value;
+        private ConfigEntry<bool> recolorFx;
+        private readonly Dictionary<string, Tint> familyTint = new Dictionary<string, Tint>();
+        private readonly Dictionary<int, Tint> bodyTint = new Dictionary<int, Tint>();
+        private string tintScene;
         private ConfigEntry<bool> enabled, bosses, voidTeam, lunarTeam, log;
         private ConfigEntry<string> mode, exclude, stageMatch;
         private ConfigEntry<bool> bossExact, lunarGroup, moonFlames;
@@ -39,6 +48,7 @@ namespace RoR2EnemyHue
         private void Awake()
         {
             Log = Logger;
+            Instance = this;
             enabled = Config.Bind("General", "Enabled", true, "Recolor enemies.");
             mode = Config.Bind("General", "Mode", "PerType",
                 new ConfigDescription("PerSpawn = every enemy random. PerType = each enemy kind gets one random hue per stage (same for everyone in a multiplayer run). PerStage = every enemy on a stage shares one hue.",
@@ -60,9 +70,11 @@ namespace RoR2EnemyHue
             hueMax = Config.Bind("Look", "Hue max", 359, new ConfigDescription("Highest hue (0-359).", new AcceptableValueRange<int>(0, 359)));
             satJitter = Config.Bind("Look", "Saturation variation", 15, new ConfigDescription("Random +/- saturation change in percent.", new AcceptableValueRange<int>(0, 60)));
             brightJitter = Config.Bind("Look", "Brightness variation", 10, new ConfigDescription("Random +/- brightness change in percent.", new AcceptableValueRange<int>(0, 60)));
+            recolorFx = Config.Bind("General", "Recolor enemy attack effects", true, "Enemy projectiles, muzzle flashes, acid, impacts etc. use the same hue as the enemy family that made them.");
             log = Config.Bind("Debug", "Log recolors", false, "Logs each enemy recolor.");
 
             CharacterBody.onBodyStartGlobal += OnBodyStart;
+            new Harmony(Guid).PatchAll(typeof(EnemyFxPatches));
         }
 
         private void OnDestroy() => CharacterBody.onBodyStartGlobal -= OnBodyStart;
@@ -100,6 +112,65 @@ namespace RoR2EnemyHue
             }
         }
 
+        // ---- families: enemies that look alike share one hue (and their effects follow)
+        private static readonly string[] Families = {
+            "beetle", "lemurian", "wisp", "golem", "imp", "jellyfish", "vulture", "hermit", "bison", "clay",
+            "parent", "scav", "nullifier", "jailer", "reaver", "barnacle", "grovetender", "vagrant", "titan",
+            "gravekeeper", "mushroom", "worm", "gup", "geep", "gip", "aurelionite", "devotee", "assassin" };
+        private static readonly Regex Split = new Regex(@"(?<=[a-z0-9])(?=[A-Z])|[^A-Za-z0-9]+", RegexOptions.Compiled);
+
+        private static string[] Tokens(string n) => Split.Split(n.Replace("(Clone)", "")).Where(x => x.Length > 0).Select(x => x.ToLowerInvariant()).ToArray();
+
+        private static string FamilyOf(string name)
+        {
+            var tk = Tokens(name);
+            foreach (var f in Families) if (tk.Contains(f)) return f;
+            return null;
+        }
+
+        /// <summary>The tint an enemy body (or its attack effects) should use; Off when it should stay vanilla.</summary>
+        internal Tint TintFor(CharacterBody body)
+        {
+            if (!enabled.Value || body == null || !IsEnemy(body)) return Tint.Off;
+            string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (scene != tintScene) { tintScene = scene; familyTint.Clear(); bodyTint.Clear(); }
+            int id = body.GetInstanceID();
+            if (bodyTint.TryGetValue(id, out var cached)) return cached;
+            if (!bosses.Value && (body.isBoss || body.isChampion)) return Tint.Off;
+
+            string bodyName = body.name.Replace("(Clone)", "").Trim();
+            foreach (var ex in (exclude.Value ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                if (bodyName.Equals(ex.Trim(), StringComparison.OrdinalIgnoreCase)) return Tint.Off;
+
+            Tint t;
+            string fam = FamilyOf(bodyName);
+            if (lunarGroup.Value && IsLunar(body, bodyName)) t = LunarTint();
+            else if (fam != null)
+            {
+                if (!familyTint.TryGetValue(fam, out t)) { t = Pick(fam, false); familyTint[fam] = t; }
+            }
+            else t = Pick(bodyName, body.isBoss || body.isChampion);
+            if (bodyTint.Count > 4000) bodyTint.Clear();
+            bodyTint[id] = t;
+            return t;
+        }
+
+        /// <summary>Tint for an effect that has no owner, from enemy-family words in its name (e.g. BeetleSpitImpact).</summary>
+        internal Tint TintForEffectName(string effectName)
+        {
+            if (!enabled.Value) return Tint.Off;
+            var tk = Tokens(effectName);
+            if (lunarGroup.Value && tk.Contains("brother")) return LunarTint();
+            foreach (var f in Families)
+                if (tk.Contains(f) && familyTint.TryGetValue(f, out var t)) return t;
+            return Tint.Off;
+        }
+
+        internal void LogFx(string name, CharacterBody body, Tint t)
+        {
+            if (log.Value) Log.LogInfo("[EnemyFx] " + name + " owner=" + (body != null ? body.name : "none") + " -> hue " + t.Hue);
+        }
+
         /// <summary>Returns true when finished (applied or not applicable), false to retry next frame.</summary>
         private bool TryApply(CharacterBody body, int tries)
         {
@@ -107,7 +178,6 @@ namespace RoR2EnemyHue
             if (tries < 3) return false; // let elite buffs and the model settle first
             if (!IsEnemy(body)) return true;
             if (!bosses.Value && (body.isBoss || body.isChampion)) return true;
-
             string bodyName = body.name.Replace("(Clone)", "").Trim();
             foreach (var ex in (exclude.Value ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
                 if (bodyName.Equals(ex.Trim(), StringComparison.OrdinalIgnoreCase)) return true;
@@ -118,7 +188,8 @@ namespace RoR2EnemyHue
             if (done.TryGetValue(model, out _)) return true;
             done.Add(model, null);
 
-            var tint = IsLunar(body, bodyName) && lunarGroup.Value ? LunarTint() : Pick(bodyName, body.isBoss || body.isChampion);
+            var tint = TintFor(body);
+            if (!tint.On) return true;
             var infos = model.baseRendererInfos;
             for (int i = 0; i < infos.Length; i++)
             {

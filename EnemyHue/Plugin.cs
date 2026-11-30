@@ -22,7 +22,7 @@ namespace RoR2EnemyHue
     {
         public const string Guid = "com.kasai.ror2enemyhue";
         public const string Name = "RoR2EnemyHue";
-        public const string Version = "0.4.0";
+        public const string Version = "0.4.1";
 
         internal static ManualLogSource Log;
         internal static Plugin Instance;
@@ -33,6 +33,7 @@ namespace RoR2EnemyHue
         private string tintScene;
         private ConfigEntry<bool> enabled, bosses, voidTeam, lunarTeam, log;
         private ConfigEntry<string> mode, exclude, stageMatch;
+        private ConfigEntry<int> flameOffset;
         private ConfigEntry<bool> bossExact, lunarGroup, moonFlames;
         private ConfigEntry<int> lunarHue;
         private readonly HashSet<int> flameDone = new HashSet<int>();
@@ -66,6 +67,7 @@ namespace RoR2EnemyHue
                 "Lunar enemies, Perfected elites and Mithrix (all forms) share ONE hue for the whole run, ignoring stage match.");
             lunarHue = Config.Bind("Lunar", "Lunar hue", -1, new ConfigDescription("-1 = random per run, otherwise 0-359.", new AcceptableValueRange<int>(-1, 359)));
             moonFlames = Config.Bind("Lunar", "Recolor moon flames", true, "Moon stages' blue flames and fire props take the lunar group hue.");
+            flameOffset = Config.Bind("Look", "Wisp flame hue offset", 150, new ConfigDescription("Wisp masks use the family hue; their flames (and fireballs) are this many degrees away, the same for every wisp.", new AcceptableValueRange<int>(0, 359)));
             hueMin = Config.Bind("Look", "Hue min", 0, new ConfigDescription("Lowest hue (0-359).", new AcceptableValueRange<int>(0, 359)));
             hueMax = Config.Bind("Look", "Hue max", 359, new ConfigDescription("Highest hue (0-359).", new AcceptableValueRange<int>(0, 359)));
             satJitter = Config.Bind("Look", "Saturation variation", 15, new ConfigDescription("Random +/- saturation change in percent.", new AcceptableValueRange<int>(0, 60)));
@@ -155,6 +157,24 @@ namespace RoR2EnemyHue
             return t;
         }
 
+        private Tint FlameOf(Tint t) => new Tint((int)Mathf.Repeat(t.Hue + flameOffset.Value, 360f), t.Sat, t.Bright);
+
+        /// <summary>Tint for an enemy's attack effects. Wisps: masks use the family hue, flames/fireballs the offset hue.</summary>
+        internal Tint FxTintFor(CharacterBody body)
+        {
+            var t = TintFor(body);
+            if (t.On && body != null && FamilyOf(body.name) == "wisp" && !(lunarGroup.Value && IsLunar(body, body.name))) return FlameOf(t);
+            return t;
+        }
+
+        private static bool IsFlameRenderer(Renderer r, Material m)
+        {
+            if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) return true;
+            var tk = Tokens(r.name);
+            if (tk.Contains("fire") || tk.Contains("flame") || tk.Contains("ember") || tk.Contains("flames")) return true;
+            return m != null && m.shader != null && m.shader.name.Contains("/FX/");
+        }
+
         /// <summary>Tint for an effect that has no owner, from enemy-family words in its name (e.g. BeetleSpitImpact).</summary>
         internal Tint TintForEffectName(string effectName)
         {
@@ -162,7 +182,7 @@ namespace RoR2EnemyHue
             var tk = Tokens(effectName);
             if (lunarGroup.Value && tk.Contains("brother")) return LunarTint();
             foreach (var f in Families)
-                if (tk.Contains(f) && familyTint.TryGetValue(f, out var t)) return t;
+                if (tk.Contains(f) && familyTint.TryGetValue(f, out var t)) return f == "wisp" ? FlameOf(t) : t;
             return Tint.Off;
         }
 
@@ -195,13 +215,17 @@ namespace RoR2EnemyHue
             {
                 var info = infos[i];
                 if (info.renderer == null || info.defaultMaterial == null) continue;
-                var mat = HueUtil.RecolorMaterial(info.defaultMaterial, tint, tint, false);
+                bool wisp = FamilyOf(bodyName) == "wisp" && !(lunarGroup.Value && IsLunar(body, bodyName));
+                var rt = wisp && IsFlameRenderer(info.renderer, info.defaultMaterial) ? FlameOf(tint) : tint;
+                var mat = HueUtil.RecolorMaterial(info.defaultMaterial, rt, rt, false);
                 if (mat == info.defaultMaterial) continue;
                 info.defaultMaterial = mat;
                 infos[i] = info;
                 if (info.renderer.sharedMaterial == null || info.renderer.sharedMaterial != mat)
                     info.renderer.sharedMaterial = mat;
             }
+            if (FamilyOf(bodyName) == "wisp" && !(lunarGroup.Value && IsLunar(body, bodyName)))
+                foreach (var ps in model.GetComponentsInChildren<ParticleSystem>(true)) FxTint.Apply(ps.gameObject, FlameOf(tint));
             if (log.Value) Log.LogInfo("[Enemy] " + bodyName + " -> hue " + tint.Hue + " sat " + tint.Sat + " bright " + tint.Bright);
             return true;
         }

@@ -21,7 +21,7 @@ namespace RoR2EnemyHue
                 if (body == null && __instance.effectData != null && __instance.effectData.rootObject != null)
                     body = __instance.effectData.rootObject.GetComponent<CharacterBody>();
                 string raw = __instance.gameObject.name.Replace("(Clone)", "");
-                Tint t = body != null ? p.TintFor(body) : p.TintForEffectName(raw);
+                Tint t = body != null ? p.FxTintFor(body) : p.TintForEffectName(raw);
                 if (t.On) { FxTint.Apply(__instance.gameObject, t); p.LogFx(raw, body, t); }
             }
             catch { }
@@ -37,7 +37,7 @@ namespace RoR2EnemyHue
                 if (p == null || !p.FxEnabled || __instance.owner == null) return;
                 var body = __instance.owner.GetComponent<CharacterBody>();
                 if (body == null) return;
-                Tint t = p.TintFor(body);
+                Tint t = p.FxTintFor(body);
                 if (!t.On) return;
                 FxTint.Apply(__instance.gameObject, t);
                 var f = AccessTools.Field(typeof(ProjectileController), "ghost");

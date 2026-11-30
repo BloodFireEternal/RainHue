@@ -66,6 +66,8 @@ namespace RoR2CharacterHue
 
         private void Update()
         {
+            // F8 always works, even if the menu detection below misses a screen.
+            if (Input.GetKeyDown(KeyCode.F8)) { if (open) Close(); else Open(); }
             if (Time.unscaledTime < nextCheck) return;
             nextCheck = Time.unscaledTime + 0.5f;
 

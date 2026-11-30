@@ -13,7 +13,7 @@ namespace RoR2CharacterHue
     {
         public const string Guid = "com.kasai.ror2characterhue";
         public const string Name = "RoR2CharacterHue";
-        public const string Version = "0.7.1";
+        public const string Version = "0.7.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> DebugFx;
@@ -48,14 +48,18 @@ namespace RoR2CharacterHue
             AddSurvivor("False Son", "FalseSon");
             AddSurvivor("Heretic", "Heretic");
 
-            CharacterBody.onBodyStartGlobal += OnBodyStart;
-            var harmony = new Harmony(Guid);
-            harmony.PatchAll(typeof(FxPatches));
-            harmony.PatchAll(typeof(IconPatches));
-
+            // UI first, so a failing patch can never take the PALETTE button down with it.
             var ui = new GameObject("RoR2CharacterHueUI") { hideFlags = HideFlags.HideAndDontSave };
             DontDestroyOnLoad(ui);
             ui.AddComponent<VanityUI>();
+
+            CharacterBody.onBodyStartGlobal += OnBodyStart;
+            var harmony = new Harmony(Guid);
+            foreach (var t in new[] { typeof(FxPatches), typeof(IconPatches) })
+            {
+                try { harmony.PatchAll(t); }
+                catch (System.Exception e) { Logger.LogWarning("Patch " + t.Name + " failed (feature disabled): " + e.Message); }
+            }
 
             Logger.LogInfo($"{Name} {Version} loaded.");
         }

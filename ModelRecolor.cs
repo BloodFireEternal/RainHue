@@ -168,8 +168,47 @@ namespace RoR2CharacterHue
                 var body = model.body;
                 if (body != null && !Plugin.IsLocalPlayerBody(body)) continue;
                 Apply(model, profile, force);
+                try { ApplyModelFx(model, profile); } catch { }
             }
         }
+
+        private static readonly Dictionary<int, long> HandFx = new Dictionary<int, long>();
+
+        /// <summary>
+        /// Effects that live ON the model (Artificer's held fire/ice in her hands, glows, auras) are particle systems,
+        /// not part of the model's renderers. Color them by the channel their name belongs to (fire / ice / lightning ...).
+        /// </summary>
+        private static void ApplyModelFx(CharacterModel model, SurvivorProfile profile)
+        {
+            var chans = profile.Channels();
+            foreach (var ps in model.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                if (ps == null) continue;
+                // name of the effect plus its parents up to the model (e.g. MuzzleLeft/FireHand/Flames)
+                var names = new List<string>();
+                for (var t = ps.transform; t != null && t != model.transform; t = t.parent) names.Add(t.name);
+                var tokens = new List<string>();
+                foreach (var n in names) foreach (var w in SurvivorProfile.WordSplit.Split(n)) if (w.Length > 0) tokens.Add(w.ToLowerInvariant());
+                var arr = tokens.ToArray();
+                foreach (var c in chans)
+                {
+                    if (c.Id == "drones" || c.Id == "turrets" || !c.Matches(arr)) continue;
+                    var e = profile.Channel(c.Id);
+                    if (!e.On) break;
+                    int id = ps.GetInstanceID();
+                    if (HandFx.TryGetValue(id, out long k) && k == e.Value.Key) break;
+                    HandFx[id] = e.Value.Key;
+                    FxTint.Apply(ps.gameObject, e.Value);
+                    if (Plugin.DebugFx.Value) Plugin.Log.LogInfo("[ModelFx] " + string.Join("/", names.ToArray()) + " -> " + c.Id + " hue " + e.Hue.Value);
+                    break;
+                }
+            }
+            if (Plugin.DebugFx.Value && ModelFxDumped.Add(model.gameObject.name))
+                foreach (var ps in model.GetComponentsInChildren<ParticleSystem>(true))
+                    Plugin.Log.LogInfo("[ModelFx] found particle system on " + model.gameObject.name + ": " + ps.transform.name);
+        }
+
+        private static readonly HashSet<string> ModelFxDumped = new HashSet<string>();
 
         /// <summary>The lobby/in-run model of the local survivor, or null.</summary>
         public static CharacterModel ModelInScene()

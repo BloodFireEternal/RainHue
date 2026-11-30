@@ -10,6 +10,11 @@
   </PropertyGroup>
 
   <!-- Local build: uses your installed game. CI build: falls back to NuGet reference libs. -->
+  <ItemGroup>
+    <Compile Remove="EnemyHue/**" />
+    <None Remove="EnemyHue/**" />
+  </ItemGroup>
+
   <PropertyGroup>
     <GameManaged>C:\Program Files (x86)\Steam\steamapps\common\Risk of Rain 2\Risk of Rain 2_Data\Managed</GameManaged>
     <BepInExCore>$(AppData)\r2modmanPlus-local\RiskOfRain2\profiles\Default\BepInEx\core</BepInExCore>

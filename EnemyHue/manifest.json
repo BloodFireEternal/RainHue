@@ -1,0 +1,7 @@
+{
+  "name": "RoR2EnemyHue",
+  "version_number": "0.1.0",
+  "website_url": "",
+  "description": "Random hue for enemies. Only touches enemy models, so it works with Stage Aesthetic.",
+  "dependencies": []
+}

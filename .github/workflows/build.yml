@@ -20,8 +20,11 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p out
-          dotnet build -c Release -o out/bin 2>&1 | tee out/build.log
-          exit ${PIPESTATUS[0]}
+          dotnet build RoR2CharacterHue.csproj -c Release -o out/bin 2>&1 | tee out/build.log
+          r1=${PIPESTATUS[0]}
+          dotnet build EnemyHue/EnemyHue.csproj -c Release -o out/bin2 2>&1 | tee -a out/build.log
+          r2=${PIPESTATUS[0]}
+          exit $(( r1 || r2 ))
       - name: Package for r2modman
         if: steps.build.outcome == 'success'
         run: |
@@ -29,10 +32,14 @@ jobs:
           cp out/bin/RoR2CharacterHue.dll pkg/
           cp manifest.json icon.png README.md pkg/
           (cd pkg && zip -r ../out/RoR2CharacterHue-r2modman.zip .)
+          mkdir -p pkg2
+          cp out/bin2/RoR2EnemyHue.dll pkg2/
+          cp EnemyHue/manifest.json EnemyHue/icon.png EnemyHue/README.md pkg2/
+          (cd pkg2 && zip -r ../out/RoR2EnemyHue-r2modman.zip .)
       - name: Publish output to build-output branch
         run: |
           cd out
-          rm -rf bin
+          rm -rf bin bin2
           git init -q -b build-output
           git config user.name "build"
           git config user.email "build@users.noreply.github.com"

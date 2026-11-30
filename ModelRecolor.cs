@@ -86,6 +86,69 @@ namespace RoR2CharacterHue
             Applied[model] = key;
         }
 
+        // ---- allied minions (drones, turrets): one flat tint over the whole model
+        private static readonly Dictionary<CharacterModel, Material[]> MinionOrig = new Dictionary<CharacterModel, Material[]>();
+        private static readonly Dictionary<CharacterModel, long> MinionKey = new Dictionary<CharacterModel, long>();
+
+        public static void ApplyFlat(CharacterModel model, Tint t)
+        {
+            if (model == null) return;
+            var infos = model.baseRendererInfos;
+            if (infos == null || infos.Length == 0) return;
+            if (MinionKey.TryGetValue(model, out long k) && k == t.Key + 1) return;
+            if (!MinionOrig.TryGetValue(model, out var orig))
+            {
+                orig = new Material[infos.Length];
+                for (int i = 0; i < infos.Length; i++) orig[i] = infos[i].defaultMaterial;
+                MinionOrig[model] = orig;
+            }
+            for (int i = 0; i < infos.Length && i < orig.Length; i++)
+            {
+                var info = infos[i];
+                if (orig[i] == null) continue;
+                bool fx = orig[i].shader != null && orig[i].shader.name.Contains("/FX/");
+                var mat = t.On ? HueUtil.RecolorMaterial(orig[i], t, t, fx) : orig[i];
+                info.defaultMaterial = mat;
+                if (info.renderer != null) info.renderer.sharedMaterial = mat;
+                infos[i] = info;
+            }
+            MinionKey[model] = t.Key + 1;
+        }
+
+        private static readonly HashSet<int> PodsDone = new HashSet<int>();
+
+        /// <summary>Recolors the player's allies (drones, turrets) and, for Captain, supply pods/beacons.</summary>
+        public static void RefreshAllies()
+        {
+            var me = Plugin.LocalBody();
+            var profile = me != null ? Plugin.FindProfile(me.name) : null;
+            if (profile == null) return;
+            foreach (var b in CharacterBody.readOnlyInstancesList)
+            {
+                int kind = Plugin.MinionKind(b);
+                if (kind == 0) continue;
+                var mt = b.modelLocator != null ? b.modelLocator.modelTransform : null;
+                var model = mt != null ? mt.GetComponent<CharacterModel>() : null;
+                var e = profile.Channel(kind == 1 ? "drones" : "turrets");
+                ApplyFlat(model, e.On ? e.Value : Tint.Off);
+            }
+            if (profile.Display == "Captain")
+            {
+                var e = profile.Channel("pods");
+                if (!e.On) return;
+                foreach (var go in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
+                {
+                    if (go == null || PodsDone.Contains(go.GetInstanceID())) continue;
+                    string n = go.name.ToLowerInvariant();
+                    if (!(n.Contains("supplydrop") || n.Contains("captainbeacon") || (n.Contains("captain") && n.Contains("beacon")))) continue;
+                    PodsDone.Add(go.GetInstanceID());
+                    FxTint.Apply(go, e.Value);
+                }
+            }
+        }
+
+        public static void ForgetPods() { PodsDone.Clear(); }
+
         private static bool HasGlow(Material m)
         {
             foreach (var p in new[] { "_EmColor", "_EmissionColor" })

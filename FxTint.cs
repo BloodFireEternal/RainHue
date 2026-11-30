@@ -144,9 +144,29 @@ namespace RoR2CharacterHue
                 if (projectile || !Plugin.RecolorUnowned.Value || Time.time - Plugin.LastSlotTime > 1.6f || Plugin.LastSlot < 0) return;
                 body = Plugin.LocalBody();
             }
+            if (body != null && !Plugin.IsLocalPlayerBody(body))
+            {
+                int kind = Plugin.MinionKind(body);
+                if (kind > 0)
+                {
+                    var me = Plugin.LocalBody();
+                    var mp = me != null ? Plugin.FindProfile(me.name) : null;
+                    var te = mp != null ? mp.Channel(kind == 1 ? "drones" : "turrets") : null;
+                    if (te != null && te.On) { FxTint.Apply(fx, te.Value); if (extra != null) FxTint.Apply(extra, te.Value); }
+                }
+                return;
+            }
             if (body == null || !Plugin.IsLocalPlayerBody(body)) return;
             var profile = Plugin.FindProfile(body.name);
             if (profile == null) return;
+            var chan = profile.MatchChannel(raw, out var chDef);
+            if (chan != null)
+            {
+                if (Plugin.DebugFx.Value) Plugin.Log.LogInfo($"[FX] {raw}  owner={body.name}  -> channel {chDef.Id}  hue {chan.Hue.Value}");
+                FxTint.Apply(fx, chan.Value);
+                if (extra != null) FxTint.Apply(extra, chan.Value);
+                return;
+            }
 
             Tint tint = Tint.Off;
             string src;
@@ -192,7 +212,10 @@ namespace RoR2CharacterHue
 
         [HarmonyLib.HarmonyPostfix]
         [HarmonyLib.HarmonyPatch(typeof(RoR2.UI.SkillIcon), "Update")]
-        private static void IconUpdate(RoR2.UI.SkillIcon __instance)
+        private static void IconUpdate(RoR2.UI.SkillIcon __instance) { Apply(__instance); }
+
+        /// <summary>Also driven every frame from LateUpdate (in case the Update patch cannot attach).</summary>
+        internal static void Apply(RoR2.UI.SkillIcon __instance)
         {
             try
             {

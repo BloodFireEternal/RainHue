@@ -13,7 +13,7 @@ namespace RoR2CharacterHue
     {
         public const string Guid = "com.kasai.ror2characterhue";
         public const string Name = "RoR2CharacterHue";
-        public const string Version = "0.9.0";
+        public const string Version = "0.10.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> DebugFx;
@@ -83,6 +83,24 @@ namespace RoR2CharacterHue
                     return p;
                 }
             return null;
+        }
+
+        /// <summary>0 = not ours, 1 = drone, 2 = turret/sentry: a minion owned by the local player.</summary>
+        internal static int MinionKind(CharacterBody b)
+        {
+            try
+            {
+                if (b == null || b.master == null) return 0;
+                var om = b.master.minionOwnership != null ? b.master.minionOwnership.ownerMaster : null;
+                var pc = om != null ? om.playerCharacterMasterController : null;
+                var nu = pc != null ? pc.networkUser : null;
+                if (nu == null || !nu.isLocalPlayer) return 0;
+                string n = b.name.ToLowerInvariant();
+                if (n.Contains("turret") || n.Contains("sentry")) return 2;
+                if (n.Contains("drone")) return 1;
+            }
+            catch { }
+            return 0;
         }
 
         internal static SurvivorProfile LastReal;

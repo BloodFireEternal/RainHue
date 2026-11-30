@@ -39,6 +39,51 @@ namespace RoR2CharacterHue
             { "False Son",  new[] { "Club|IM", "Slash / Tendrils|PTI", "Dash|B", "Special|AIB" } },
         };
 
+        // ---- extra color channels: magic elements, acid, allies and pods (matched by effect/body name words)
+        public class ChannelDef
+        {
+            public string Id, Label; public string[] Stems;
+            public ChannelDef(string id, string label, params string[] stems) { Id = id; Label = label; Stems = stems; }
+            public bool Matches(string[] tokens)
+            {
+                foreach (var t in tokens) foreach (var s in Stems)
+                    if (s.EndsWith("*") ? t.StartsWith(s.Substring(0, s.Length - 1)) : t == s) return true;
+                return false;
+            }
+        }
+        public static readonly ChannelDef Drones = new ChannelDef("drones", "Drones", "drone*");
+        public static readonly ChannelDef Turrets = new ChannelDef("turrets", "Sentries / Turrets", "turret*", "sentry");
+        private static readonly ChannelDef Pods = new ChannelDef("pods", "Pods & Beacons", "supplydrop*", "beacon*", "pod", "probe");
+        private static readonly ChannelDef Acid = new ChannelDef("acid", "Acid / Poison", "acid", "poison*", "caustic", "neurotoxin", "blight", "venom*");
+        private static readonly ChannelDef Fire = new ChannelDef("fire", "Fire magic", "fire", "flame*", "ignit*", "burn*");
+        private static readonly ChannelDef Ice = new ChannelDef("ice", "Ice magic", "ice", "frost*", "freez*", "snap*");
+        private static readonly ChannelDef Lightning = new ChannelDef("lightning", "Lightning magic", "lightning", "ion", "shock*", "electr*", "nano*");
+
+        public List<ChannelDef> Channels()
+        {
+            var l = new List<ChannelDef>();
+            if (Display == "Acrid") l.Add(Acid);
+            if (Display == "Artificer") { l.Add(Fire); l.Add(Ice); l.Add(Lightning); }
+            if (Display == "Captain") l.Add(Pods);
+            l.Add(Drones); l.Add(Turrets);
+            return l;
+        }
+        public ChannelDef ChannelById(string id) { foreach (var c in Channels()) if (c.Id == id) return c; return null; }
+        public TintEntry Channel(string id) => Entry("ch_" + id, id, 100);
+        public static readonly System.Text.RegularExpressions.Regex WordSplit = new System.Text.RegularExpressions.Regex(@"(?<=[a-z0-9])(?=[A-Z])|[^A-Za-z0-9]+");
+        /// <summary>The first enabled channel whose words appear in this effect name, or null.</summary>
+        public TintEntry MatchChannel(string effectName, out ChannelDef def)
+        {
+            def = null;
+            var tokens = WordSplit.Split(effectName.Replace("(Clone)", "")).Where(x => x.Length > 0).Select(x => x.ToLowerInvariant()).ToArray();
+            foreach (var c in Channels())
+            {
+                if (c == Drones || c == Turrets) continue; // allies are matched by body, not effect name
+                if (c.Matches(tokens)) { var e = Channel(c.Id); if (e.On) { def = c; return e; } }
+            }
+            return null;
+        }
+
         public string SkillName(int slot)
         {
             if (SkillTable.TryGetValue(Display, out var t) && slot < t.Length) return t[slot].Split('|')[0];
@@ -158,6 +203,7 @@ namespace RoR2CharacterHue
         public string Export()
         {
             for (int i = 0; i < 4; i++) { Part(i); Skill(i); for (int l = 0; l < LayerCount; l++) Layer(i, l); }
+            foreach (var c in Channels()) Channel(c.Id);
             var _ = AllAttacks;
             var sb = new System.Text.StringBuilder();
             foreach (var kv in entries)
@@ -193,6 +239,7 @@ namespace RoR2CharacterHue
         public void Reset()
         {
             for (int i = 0; i < 4; i++) { Part(i); Skill(i); for (int l = 0; l < LayerCount; l++) Layer(i, l); }
+            foreach (var c in Channels()) Channel(c.Id);
             var _ = AllAttacks;
             foreach (var e in entries.Values) e.Reset();
             for (int i = 0; i < 4; i++) Follow[i].Value = DefaultFollow[i];

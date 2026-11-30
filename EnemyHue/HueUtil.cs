@@ -29,13 +29,13 @@ namespace RoR2EnemyHue
         public static Color SetTint(Color c, Tint t, bool forceSat = false)
         {
             if (!t.On) return c;
-            Color.RGBToHSV(c, out _, out float s, out float v);
+            Color.RGBToHSV(c, out float h0, out float s, out float v);
             float max = Mathf.Max(c.r, c.g, c.b);
             if (s < MinSaturation && !forceSat) return c;
             if (forceSat) s = Mathf.Max(s, 0.85f);
             s = Mathf.Clamp01(s * (1f + t.Sat / 100f));
             float bMul = 1f + t.Bright / 100f;
-            Color o = Color.HSVToRGB(Mathf.Repeat(t.Hue, 360f) / 360f, s, Mathf.Clamp01(Mathf.Min(v, 1f) * bMul), false);
+            Color o = Color.HSVToRGB(Mathf.Repeat(t.Rotate ? h0 * 360f + t.Hue : t.Hue, 360f) / 360f, s, Mathf.Clamp01(Mathf.Min(v, 1f) * bMul), false);
             if (max > 1f)
             {
                 float nm = Mathf.Max(o.r, o.g, o.b);
@@ -43,6 +43,31 @@ namespace RoR2EnemyHue
             }
             o.a = c.a;
             return o;
+        }
+
+        /// <summary>Average (saturation x brightness weighted) hue of a material's colors/texture, in degrees; null if grey.</summary>
+        public static float? AverageHue(Material m)
+        {
+            if (m == null) return null;
+            double sx = 0, sy = 0, wsum = 0;
+            void Add(Color c, double w) { Color.RGBToHSV(c, out float hh, out float s, out float v); double wt = w * s * v; if (wt <= 0) return; sx += Mathf.Cos(hh * 6.2831853f) * wt; sy += Mathf.Sin(hh * 6.2831853f) * wt; wsum += wt; }
+            foreach (var p in MainColorProps) if (m.HasProperty(p)) Add(m.GetColor(p), 1.0);
+            foreach (var p in MainTexProps)
+                if (m.HasProperty(p))
+                {
+                    var tex = m.GetTexture(p);
+                    if (tex == null || tex.width < 2) continue;
+                    var rt = RenderTexture.GetTemporary(32, 32, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                    var prev = RenderTexture.active;
+                    Graphics.Blit(tex, rt); RenderTexture.active = rt;
+                    var rd = new Texture2D(32, 32, TextureFormat.RGBA32, false, false);
+                    rd.ReadPixels(new Rect(0, 0, 32, 32), 0, 0); RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
+                    foreach (var px in rd.GetPixels()) Add(px, 4.0);
+                    Object.Destroy(rd);
+                }
+            if (wsum < 0.01) return null;
+            float a = Mathf.Atan2((float)sy, (float)sx) / 6.2831853f;
+            return Mathf.Repeat(a, 1f) * 360f;
         }
 
         public static Texture2D RecolorTexture(Texture src, Tint t, bool glow)
@@ -67,11 +92,11 @@ namespace RoR2EnemyHue
             for (int i = 0; i < px.Length; i++)
             {
                 var p = px[i];
-                Color.RGBToHSV(p, out _, out float s, out float v);
+                Color.RGBToHSV(p, out float ph, out float s, out float v);
                 if (v < MinValue) continue;
                 if (s < MinSaturation && !glow) continue;
                 if (glow) s = Mathf.Max(s, 0.85f);
-                Color o = Color.HSVToRGB(h01, Mathf.Clamp01(s * sMul), Mathf.Clamp01(v * vMul), false);
+                Color o = Color.HSVToRGB(t.Rotate ? Mathf.Repeat(ph + t.Hue / 360f, 1f) : h01, Mathf.Clamp01(s * sMul), Mathf.Clamp01(v * vMul), false);
                 px[i] = new Color32((byte)(o.r * 255f + .5f), (byte)(o.g * 255f + .5f), (byte)(o.b * 255f + .5f), p.a);
             }
             tex.SetPixels32(px);

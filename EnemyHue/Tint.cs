@@ -6,10 +6,12 @@ namespace RoR2EnemyHue
     internal struct Tint
     {
         public int Hue, Sat, Bright;
-        public Tint(int hue, int sat, int bright) { Hue = hue; Sat = sat; Bright = bright; }
+        /// <summary>When true, Hue is a rotation (degrees) added to each color's own hue instead of replacing it.</summary>
+        public bool Rotate;
+        public Tint(int hue, int sat, int bright, bool rotate = false) { Hue = hue; Sat = sat; Bright = bright; Rotate = rotate; }
         public bool On => Hue >= 0;
         public static readonly Tint Off = new Tint(-1, 0, 0);
-        public long Key => On ? (Hue + 1L) * 1000000L + (Sat + 100) * 1000L + (Bright + 100) : 0L;
+        public long Key => On ? (Hue + 1L) * 1000000L + (Sat + 100) * 1000L + (Bright + 100) + (Rotate ? 7000000000L : 0L) : 0L;
     }
 
     /// <summary>One saved, editable color (hue + saturation + brightness). Config entries are created on first use.</summary>

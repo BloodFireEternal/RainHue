@@ -18,11 +18,11 @@ namespace RoR2EnemyHue
     /// (and Cooler Stages) which only change those.
     /// </summary>
     [BepInPlugin(Guid, Name, Version)]
-    public class Plugin : BaseUnityPlugin
+    public partial class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.kasai.ror2enemyhue";
         public const string Name = "RoR2EnemyHue";
-        public const string Version = "0.4.1";
+        public const string Version = "0.5.0";
 
         internal static ManualLogSource Log;
         internal static Plugin Instance;
@@ -73,6 +73,7 @@ namespace RoR2EnemyHue
             satJitter = Config.Bind("Look", "Saturation variation", 15, new ConfigDescription("Random +/- saturation change in percent.", new AcceptableValueRange<int>(0, 60)));
             brightJitter = Config.Bind("Look", "Brightness variation", 10, new ConfigDescription("Random +/- brightness change in percent.", new AcceptableValueRange<int>(0, 60)));
             recolorFx = Config.Bind("General", "Recolor enemy attack effects", true, "Enemy projectiles, muzzle flashes, acid, impacts etc. use the same hue as the enemy family that made them.");
+            BindVoid();
             log = Config.Bind("Debug", "Log recolors", false, "Logs each enemy recolor.");
 
             CharacterBody.onBodyStartGlobal += OnBodyStart;
@@ -90,6 +91,7 @@ namespace RoR2EnemyHue
         private void Update()
         {
             try { Tick(); } catch { }
+            try { VoidTick(); } catch { }
             for (int i = pending.Count - 1; i >= 0; i--)
             {
                 var (body, tries) = pending[i];
@@ -146,7 +148,8 @@ namespace RoR2EnemyHue
 
             Tint t;
             string fam = FamilyOf(bodyName);
-            if (lunarGroup.Value && IsLunar(body, bodyName)) t = LunarTint();
+            if (voidOn.Value && IsVoid(body, bodyName)) { MeasureVoid(body); t = VoidTint(); }
+            else if (lunarGroup.Value && IsLunar(body, bodyName)) t = LunarTint();
             else if (fam != null)
             {
                 if (!familyTint.TryGetValue(fam, out t)) { t = Pick(fam, false); familyTint[fam] = t; }
@@ -180,6 +183,7 @@ namespace RoR2EnemyHue
         {
             if (!enabled.Value) return Tint.Off;
             var tk = Tokens(effectName);
+            if (voidOn.Value && voidFx.Value && HasVoidWord(effectName)) return VoidTint();
             if (lunarGroup.Value && tk.Contains("brother")) return LunarTint();
             foreach (var f in Families)
                 if (tk.Contains(f) && familyTint.TryGetValue(f, out var t)) return f == "wisp" ? FlameOf(t) : t;

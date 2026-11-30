@@ -19,11 +19,14 @@ namespace RoR2EnemyHue
     {
         public const string Guid = "com.kasai.ror2enemyhue";
         public const string Name = "RoR2EnemyHue";
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0";
 
         internal static ManualLogSource Log;
         private ConfigEntry<bool> enabled, bosses, voidTeam, lunarTeam, log;
-        private ConfigEntry<string> mode, exclude;
+        private ConfigEntry<string> mode, exclude, stageMatch;
+        private ConfigEntry<bool> bossExact;
+        private ConfigEntry<int> spread;
+        private string loggedScene;
         private ConfigEntry<int> hueMin, hueMax, satJitter, brightJitter;
 
         private readonly System.Random rng = new System.Random();
@@ -41,6 +44,11 @@ namespace RoR2EnemyHue
             voidTeam = Config.Bind("General", "Include void team", true, "Recolor Void enemies.");
             lunarTeam = Config.Bind("General", "Include lunar team", true, "Recolor Lunar enemies.");
             exclude = Config.Bind("General", "Exclude bodies", "", "Comma separated body names to leave alone, e.g. BrotherBody,ScavBody");
+            stageMatch = Config.Bind("Stage", "Stage match", "Analogous",
+                new ConfigDescription("Off = fully random. Match = enemies use the stage's color. Analogous = near the stage color (see Spread). Complement = opposite the stage color. The stage color is read from the live lighting/fog, so it follows Stage Aesthetic's variant.",
+                    new AcceptableValueList<string>("Off", "Match", "Analogous", "Complement")));
+            spread = Config.Bind("Stage", "Spread", 35, new ConfigDescription("Degrees of random hue variation around the stage color.", new AcceptableValueRange<int>(0, 180)));
+            bossExact = Config.Bind("Stage", "Bosses use exact stage color", true, "Bosses and champions skip the spread and use the stage color (or its complement) exactly.");
             hueMin = Config.Bind("Look", "Hue min", 0, new ConfigDescription("Lowest hue (0-359).", new AcceptableValueRange<int>(0, 359)));
             hueMax = Config.Bind("Look", "Hue max", 359, new ConfigDescription("Highest hue (0-359).", new AcceptableValueRange<int>(0, 359)));
             satJitter = Config.Bind("Look", "Saturation variation", 15, new ConfigDescription("Random +/- saturation change in percent.", new AcceptableValueRange<int>(0, 60)));
@@ -101,7 +109,7 @@ namespace RoR2EnemyHue
             if (done.TryGetValue(model, out _)) return true;
             done.Add(model, null);
 
-            var tint = Pick(bodyName);
+            var tint = Pick(bodyName, body.isBoss || body.isChampion);
             var infos = model.baseRendererInfos;
             for (int i = 0; i < infos.Length; i++)
             {
@@ -118,7 +126,7 @@ namespace RoR2EnemyHue
             return true;
         }
 
-        private Tint Pick(string bodyName)
+        private Tint Pick(string bodyName, bool boss)
         {
             string m = mode.Value;
             System.Random r;
@@ -131,9 +139,53 @@ namespace RoR2EnemyHue
             }
             int lo = Math.Min(hueMin.Value, hueMax.Value), hi = Math.Max(hueMin.Value, hueMax.Value);
             int hue = r.Next(lo, hi + 1);
+            float? sh = StageHue();
+            if (sh.HasValue && stageMatch.Value != "Off")
+            {
+                float baseHue = sh.Value + (stageMatch.Value == "Complement" ? 180f : 0f);
+                int sp = stageMatch.Value == "Match" ? 0 : spread.Value;
+                if (boss && bossExact.Value) sp = 0;
+                float off = sp == 0 ? 0f : (float)(r.NextDouble() * 2 - 1) * sp;
+                hue = Mathf.RoundToInt(Mathf.Repeat(baseHue + off, 360f));
+            }
             int sat = satJitter.Value == 0 ? 0 : r.Next(-satJitter.Value, satJitter.Value + 1);
             int br = brightJitter.Value == 0 ? 0 : r.Next(-brightJitter.Value, brightJitter.Value + 1);
             return new Tint(hue, sat, br);
+        }
+
+        /// <summary>
+        /// The stage's dominant color, read from the live scene lighting. Stage Aesthetic recolors these, so this follows
+        /// whichever variant was rolled. Returns null when the stage has no clear color.
+        /// </summary>
+        private float? StageHue()
+        {
+            var cands = new List<Color>();
+            try
+            {
+                if (RenderSettings.fog) cands.Add(RenderSettings.fogColor);
+                var sun = RenderSettings.sun;
+                if (sun != null) cands.Add(sun.color);
+                foreach (var l in UnityEngine.Object.FindObjectsOfType<Light>())
+                    if (l != null && l.type == LightType.Directional && l.enabled) cands.Add(l.color);
+                cands.Add(RenderSettings.ambientSkyColor);
+                cands.Add(RenderSettings.ambientEquatorColor);
+                cands.Add(RenderSettings.ambientLight);
+                var sky = RenderSettings.skybox;
+                if (sky != null)
+                    foreach (var p in new[] { "_Tint", "_SkyTint", "_Color" })
+                        if (sky.HasProperty(p)) { cands.Add(sky.GetColor(p)); break; }
+            }
+            catch { }
+            float best = 0.12f; float? hue = null;
+            foreach (var c in cands)
+            {
+                Color.RGBToHSV(c, out float h, out float sat, out float v);
+                float score = sat * Mathf.Clamp01(v * 2f);
+                if (score > best) { best = score; hue = h * 360f; }
+            }
+            string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (loggedScene != scene) { loggedScene = scene; if (log.Value) Log.LogInfo("[Stage] " + scene + " color hue " + (hue.HasValue ? Mathf.RoundToInt(hue.Value).ToString() : "none")); }
+            return hue;
         }
 
         private static int Fnv(string s)

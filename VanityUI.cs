@@ -89,6 +89,7 @@ namespace RoR2CharacterHue
             // The palette is reachable from character select and from the in-run pause menu.
             bool menu = FindObjectOfType<CharacterSelectController>() != null
                      || FindObjectOfType<PauseScreenController>() != null;
+            if (open && panel == null) open = false; // the game's canvas (and our panel in it) went away
             if (!menu && open) Close();
             if (open)
             {
@@ -108,7 +109,8 @@ namespace RoR2CharacterHue
                 foreach (var t in FindObjectsOfType<HGTextMeshProUGUI>())
                     if (t.font != null) { font = t.font; break; }
             CaptureStyle();
-            if (panel == null) BuildPanel();
+            if (panel != null) Destroy(panel.gameObject);
+            BuildPanel();
             PlacePanel();
             open = true;
             panel.gameObject.SetActive(true);
@@ -621,34 +623,44 @@ namespace RoR2CharacterHue
         /// <summary>Sit exactly over the game's character panel (hiding it while open); fall back to the left edge.</summary>
         private void PlacePanel()
         {
-            var canvasRt = (RectTransform)transform;
-            float scale = 1f; Vector2 topLeft = new Vector2(30, 20);
+            float scale = 1f;
             try
             {
-                if (leftPanel != null && leftPanel.gameObject.activeInHierarchy)
+                if (leftPanel != null && leftPanel.gameObject.activeInHierarchy && leftPanel.parent is RectTransform parent)
                 {
+                    // Live INSIDE the game's own canvas, in the slot of its character panel, so it scales, sorts and
+                    // behaves like the rest of the selection UI.
                     var c = new Vector3[4];
-                    leftPanel.GetWorldCorners(c); // 0 bottom-left, 1 top-left, 2 top-right, 3 bottom-right (screen px for overlay canvases)
-                    RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRt, c[1], null, out var tl);
-                    RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRt, c[3], null, out var br);
+                    leftPanel.GetWorldCorners(c); // 0 bottom-left, 1 top-left, 2 top-right, 3 bottom-right
+                    Vector3 tl = parent.InverseTransformPoint(c[1]), br = parent.InverseTransformPoint(c[3]);
                     float w = br.x - tl.x, h = tl.y - br.y;
-                    if (w > 200 && h > 200)
+                    if (w > 50 && h > 50)
                     {
+                        panel.SetParent(parent, false);
+                        panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
+                        panel.pivot = new Vector2(0, 1);
+                        panel.anchoredPosition = new Vector2(tl.x - parent.rect.center.x, tl.y - parent.rect.center.y);
                         scale = Mathf.Min(w / 660f, h / 840f);
-                        topLeft = new Vector2(tl.x + canvasRt.rect.width / 2f, canvasRt.rect.height / 2f - tl.y);
+                        panel.SetAsLastSibling();
+
                         leftGroup = leftPanel.GetComponent<CanvasGroup>() ?? leftPanel.gameObject.AddComponent<CanvasGroup>();
                         leftAlpha = leftGroup.alpha;
                         leftGroup.alpha = 0f; leftGroup.blocksRaycasts = false; leftGroup.interactable = false;
 
-                        // borrow the panel's own background look
                         var src = leftPanel.GetComponent<Image>();
                         var dst = panel.GetComponent<Image>();
                         if (src != null && src.sprite != null && dst != null) { dst.sprite = src.sprite; dst.type = src.type; dst.color = new Color(src.color.r, src.color.g, src.color.b, Mathf.Max(0.97f, src.color.a)); }
+                        panel.localScale = new Vector3(scale, scale, 1f);
+                        Plugin.Log.LogInfo("[UI] armory placed inside " + parent.name + " over " + leftPanel.name + " scale " + scale.ToString("0.00"));
+                        return;
                     }
                 }
             }
             catch (Exception e) { Plugin.Log.LogWarning("[UI] place failed: " + e.Message); }
-            panel.anchoredPosition = new Vector2(topLeft.x, -topLeft.y);
+            // fallback: our own overlay at the left edge
+            panel.anchorMin = panel.anchorMax = new Vector2(0, 1);
+            panel.pivot = new Vector2(0, 1);
+            panel.anchoredPosition = new Vector2(30, -20);
             panel.localScale = new Vector3(scale, scale, 1f);
         }
 

@@ -243,12 +243,15 @@ namespace RoR2CharacterHue
             hoverLabel = Label(content, "", 34, 388, 592, 46, 14, Dim, TextAlignmentOptions.TopLeft);
             if (view == 0)
             {
+                // only the parts this survivor actually has (all four until a model has been seen)
+                bool any = profile.Present[0] || profile.Present[1] || profile.Present[2] || profile.Present[3];
+                int col = 0;
                 for (int i = 0; i < 4; i++)
                 {
+                    if (any && !profile.Present[i]) continue;
                     int idx = i;
-                    string nm = PartNames[i] + (profile.Present[i] ? "" : "\nnot on this survivor");
-                    Box(34 + i * 112, 112, 106, 84, nm, () => profile.Part(idx).Value, Kind.Part, idx, 0, null,
-                        PartHelp[i]);
+                    Box(34 + col * 112, 112, 106, 84, PartNames[i], () => profile.Part(idx).Value, Kind.Part, idx, 0, null, PartHelp[i]);
+                    col++;
                 }
                 var mb = MakeButton(content, "MESHES", 34, 214, 150, 40, 15, false);
                 mb.onClick.AddListener(() => { meshes = true; Rebuild(); });
@@ -256,26 +259,27 @@ namespace RoR2CharacterHue
             }
             else if (view == 1)
             {
-                Box(34, 112, 106, 70, "ALL", () => profile.AllAttacks.Value, Kind.All, 0, 0, null, "Every attack that follows ALL uses this color.");
-                for (int s = 0; s < 4; s++)
+                Box(34, 112, 106, 78, "ALL ATTACKS", () => profile.AllAttacks.Value, Kind.All, 0, 0, null, "Every attack that follows ALL uses this color.");
+                for (int s0 = 0; s0 < 4; s0++)
                 {
-                    int slot = s;
-                    Box(34 + (s + 1) * 112 - (s == 3 ? 0 : 0), 112, 106, 70, SurvivorProfile.SlotShort[s], () => profile.Skill(slot).Value,
-                        Kind.Skill, slot, 0, null, "Colors the whole " + SurvivorProfile.SlotShort[s].ToLowerInvariant() + " attack. Pick a layer below to refine it.");
+                    int slot = s0;
+                    Box(34 + (s0 + 1) * 112, 112, 106, 78, profile.SkillName(s0).ToUpperInvariant() + "\n" + SurvivorProfile.SlotShort[s0], () => profile.Skill(slot).Value,
+                        Kind.Skill, slot, 0, null, "Colors all of " + profile.SkillName(slot) + ". Pick a part of the attack below to color it separately.", false, 12);
                 }
                 bool skill = selKind == Kind.Skill || selKind == Kind.Layer;
                 if (skill)
                 {
                     int slot = selA;
-                    Label(content, SurvivorProfile.SlotShort[slot] + " LAYERS", 34, 200, 400, 24, 15, Dim, TextAlignmentOptions.Left);
-                    for (int l = 0; l < 4; l++)
+                    Label(content, profile.SkillName(slot).ToUpperInvariant() + " \u2022 PARTS OF THE ATTACK", 34, 202, 592, 24, 14, Dim, TextAlignmentOptions.Left);
+                    var allowed = profile.AllowedLayers(slot);
+                    for (int k = 0; k < allowed.Length; k++)
                     {
-                        int layer = l;
-                        Box(34 + l * 112, 228, 106, 70, SurvivorProfile.LayerLabels[l].ToUpperInvariant(), () => profile.Layer(slot, layer).Value,
-                            Kind.Layer, slot, layer, null, LayerHelp[l]);
+                        int layer = allowed[k];
+                        Box(34 + (k % 5) * 112, 228 + (k / 5) * 78, 106, 70, SurvivorProfile.LayerLabels[layer].ToUpperInvariant(), () => profile.Layer(slot, layer).Value,
+                            Kind.Layer, slot, layer, null, LayerHelp[layer]);
                     }
                 }
-                else Label(content, "Pick a skill to color its muzzle, projectile, impact and area separately.", 34, 200, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
+                else Label(content, "Pick a skill to color its parts (muzzle, projectile, impact...) separately.", 34, 202, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
             }
             else
             {
@@ -299,10 +303,11 @@ namespace RoR2CharacterHue
         private static readonly string[] PartHelp = {
             "The main body, armor and cloth.", "Glass, visors and domes.", "Glowing parts, emissive lights and trim.", "Guns, bows, arrows, blades and held items." };
         private static readonly string[] LayerHelp = {
-            "Flash and trail right at the weapon when you fire.", "The bolt, arrow or shot while it flies.",
-            "Sparks and explosions where it lands.", "Ground rings, walls, zones and pulses." };
+            "Flash and sparks right at the weapon when you fire.", "The bolt, arrow or shot while it flies.",
+            "Sparks and explosions where it lands.", "Ground rings, zones and pulses.",
+            "Beams, tracers, chains and trails.", "Turrets, mines, shields and walls you place.", "Auras and dash/blink effects around you." };
 
-        private void Box(float x, float y, float w, float h, string text, Func<Tint> tint, Kind kind, int a, int b, string item, string help, bool wide = false)
+        private void Box(float x, float y, float w, float h, string text, Func<Tint> tint, Kind kind, int a, int b, string item, string help, bool wide = false, float fontSize = 15)
         {
             bool selected = selKind == kind && selA == a && (kind != Kind.Layer || selB == b) && (kind != Kind.Item || selItem == item);
             var rt = NewRect("box", content);
@@ -324,7 +329,7 @@ namespace RoR2CharacterHue
             refresh();
             listRefreshers.Add(refresh);
 
-            var t = Label(rt, text, wide ? 10 : 4, wide ? 3 : 6, wide ? w - 40 : w - 8, wide ? h - 6 : h - 30, wide ? 13 : 15,
+            var t = Label(rt, text, wide ? 10 : 4, wide ? 3 : 6, wide ? w - 40 : w - 8, wide ? h - 6 : h - 30, wide ? 13 : fontSize,
                           selected ? Ink : Accent, wide ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.Top);
             t.enableWordWrapping = !wide;
 
@@ -351,8 +356,8 @@ namespace RoR2CharacterHue
             {
                 case Kind.Part: title = PartNames[selA]; return profile.Part(selA);
                 case Kind.All: title = "ALL ATTACKS"; return profile.AllAttacks;
-                case Kind.Skill: title = SurvivorProfile.SlotShort[selA]; return profile.Skill(selA);
-                case Kind.Layer: title = SurvivorProfile.SlotShort[selA] + "  •  " + SurvivorProfile.LayerLabels[selB].ToUpperInvariant(); return profile.Layer(selA, selB);
+                case Kind.Skill: title = profile.SkillName(selA).ToUpperInvariant(); return profile.Skill(selA);
+                case Kind.Layer: title = profile.SkillName(selA).ToUpperInvariant() + "  •  " + SurvivorProfile.LayerLabels[selB].ToUpperInvariant(); return profile.Layer(selA, selB);
                 default: title = ItemFx.DisplayName(selItem ?? "").ToUpperInvariant(); return profile.Item(selItem ?? "none");
             }
         }

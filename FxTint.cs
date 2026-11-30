@@ -83,6 +83,9 @@ namespace RoR2CharacterHue
         {
             if (isProjectile) return 1;
             string n = rawName.ToLowerInvariant();
+            if (n.Contains("turret") || n.Contains("mine") || n.Contains("drone") || n.Contains("totem") || n.Contains("wall") || n.Contains("shield") || n.Contains("barrier") || n.Contains("bubble") || n.Contains("beacon") || n.Contains("pylon") || n.Contains("deploy")) return 5;
+            if (n.Contains("aura") || n.Contains("buff") || n.Contains("sprint") || n.Contains("haste") || n.Contains("dash") || n.Contains("slide") || n.Contains("blink")) return 6;
+            if (n.Contains("beam") || n.Contains("laser") || n.Contains("lightning") || n.Contains("chain") || n.Contains("tracer") || n.Contains("trail")) return 4;
             if (n.Contains("muzzle") || n.Contains("flash") || n.Contains("charge")) return 0;
             if (n.Contains("impact") || n.Contains("hit") || n.Contains("explo") || n.Contains("blast") || n.Contains("burst") || n.Contains("spark") || n.Contains("splat")) return 2;
             if (n.Contains("zone") || n.Contains("ward") || n.Contains("field") || n.Contains("ring") || n.Contains("pulse") || n.Contains("aura") || n.Contains("slam") || n.Contains("shockwave") || n.Contains("nova") || n.Contains("rain") || n.Contains("area")) return 3;

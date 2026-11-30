@@ -14,7 +14,58 @@ namespace RoR2CharacterHue
         public static readonly string[] PartLabels = { "Suit", "Bubble", "Lights", "Weapons" };
         public static readonly string[] SlotLabels = { "Primary skill", "Secondary skill", "Utility skill", "Special skill" };
         public static readonly string[] SlotShort = { "PRIMARY", "SECONDARY", "UTILITY", "SPECIAL" };
-        public static readonly string[] LayerLabels = { "Muzzle", "Projectile", "Impact", "Area" };
+        public static readonly string[] LayerLabels = { "Muzzle", "Projectile", "Impact", "Area", "Beam / Trail", "Deployable", "Aura / Dash" };
+        public const int LayerCount = 7;
+        private const string LayerKeys = "MPIATDB"; // Muzzle Projectile Impact Area Trail Deployable Buff
+
+        // Skills per survivor (default loadout, alternates after "/") and which effect layers actually exist for them.
+        private static readonly Dictionary<string, string[]> SkillTable = new Dictionary<string, string[]>
+        {
+            { "Commando",   new[] { "Double Tap|MTI", "Phase Round / Blast|MTI", "Tactical Dive / Slide|B", "Suppressive Fire / Frag|MTIPA" } },
+            { "Huntress",   new[] { "Strafe / Flurry|MPI", "Laser Glaive|PTI", "Blink / Phase Blink|BA", "Arrow Rain / Ballista|MPAI" } },
+            { "Bandit",     new[] { "Burst / Blast|MTI", "Serrated Shiv|PI", "Smoke Bomb|AB", "Lights Out / Desperado|MTI" } },
+            { "MUL-T",      new[] { "Nailgun / Rebar|MPI", "Blast Canister|PIA", "Transport Mode|BA", "Power Mode / Retool|B" } },
+            { "Engineer",   new[] { "Bouncing Grenades|PIA", "Pressure Mines|DAI", "Bubble Shield|DB", "TR12 / TR58 Turret|DMTI" } },
+            { "Artificer",  new[] { "Flame Bolt / Charged Bolt|MPI", "Nano-Bomb / Lightning|PIA", "Snapfreeze|DA", "Flamethrower / Ion Surge|MTAB" } },
+            { "Mercenary",  new[] { "Laser Sword|MIB", "Whirlwind|AB", "Blinding Assault|TB", "Eviscerate|IB" } },
+            { "REX",        new[] { "Bramble Volley|MPI", "Drill / Seed Burst|PI", "Tangling Growth|AD", "Seed Barrage / Harvest|PAIM" } },
+            { "Loader",     new[] { "Knuckleboom|MI", "Grapple Fist|TI", "Charged Gauntlet|BIA", "Pylon / Thunderslam|ADI" } },
+            { "Acrid",      new[] { "Vicious Wounds|IB", "Neurotoxin|MPI", "Caustic Leap|AI", "Epidemic|PIA" } },
+            { "Captain",    new[] { "Vulcan Shotgun|MTI", "Power Tazer|PI", "Orbital Probe / Supply Beacon|DA", "Orbital Strike / Beacon|AI" } },
+            { "Railgunner", new[] { "Pulse Cannon|MTI", "Sniper Rifle|MTI", "Polar Field|AB", "Supercharge / Cryocharge|MTIB" } },
+            { "Void Fiend", new[] { "Drown|MBI", "Flood|PI", "Trespass|BA", "Corrupted Cannon|MPA" } },
+            { "Seeker",     new[] { "Spirit Punch|MI", "Unseen Hand|PI", "Meditate / Sojourn|BA", "Palm Blast|PAI" } },
+            { "Chef",       new[] { "Dice|PI", "Sear|MI", "Roll|B", "Boost / Oil|AD" } },
+            { "False Son",  new[] { "Club|IM", "Slash / Tendrils|PTI", "Dash|B", "Special|AIB" } },
+        };
+
+        public string SkillName(int slot)
+        {
+            if (SkillTable.TryGetValue(Display, out var t) && slot < t.Length) return t[slot].Split('|')[0];
+            return SlotShort[slot];
+        }
+
+        /// <summary>Effect layers that exist for this skill (indexes into LayerLabels).</summary>
+        public int[] AllowedLayers(int slot)
+        {
+            if (SkillTable.TryGetValue(Display, out var t) && slot < t.Length)
+            {
+                var l = new List<int>();
+                foreach (char c in t[slot].Split('|')[1]) { int i = LayerKeys.IndexOf(c); if (i >= 0) l.Add(i); }
+                if (l.Count > 0) return l.ToArray();
+            }
+            return new[] { 0, 1, 2, 3 };
+        }
+
+        /// <summary>Maps a guessed layer onto one this skill really has.</summary>
+        public int MapLayer(int slot, int layer)
+        {
+            var a = AllowedLayers(slot);
+            if (Array.IndexOf(a, layer) >= 0) return layer;
+            int[] chain = layer == 4 ? new[] { 1, 2 } : layer == 5 ? new[] { 3, 2 } : layer == 6 ? new[] { 3, 0 } : layer == 0 ? new[] { 1, 4 } : layer == 3 ? new[] { 2, 1 } : new[] { 2, 3 };
+            foreach (var c in chain) if (Array.IndexOf(a, c) >= 0) return c;
+            return a[0];
+        }
         private static readonly int[] PartDefaultHue = { 48, 200, 120, 0 };
         private static readonly int[] DefaultFollow = { 4, 4, 1, 3 };
 
@@ -58,6 +109,7 @@ namespace RoR2CharacterHue
         /// <summary>Color for an attack effect: layer's own color, else the skill's own color, else what the skill follows.</summary>
         public Tint ResolveFx(int slot, int layer)
         {
+            layer = MapLayer(slot, layer);
             var l = Layer(slot, layer);
             if (l.On) return l.Value;
             var s = Skill(slot);
@@ -105,7 +157,7 @@ namespace RoR2CharacterHue
         /// <summary>Everything about this survivor's look as text lines: "id=hue,sat,bright", "follow0=n", "meshes=...".</summary>
         public string Export()
         {
-            for (int i = 0; i < 4; i++) { Part(i); Skill(i); for (int l = 0; l < 4; l++) Layer(i, l); }
+            for (int i = 0; i < 4; i++) { Part(i); Skill(i); for (int l = 0; l < LayerCount; l++) Layer(i, l); }
             var _ = AllAttacks;
             var sb = new System.Text.StringBuilder();
             foreach (var kv in entries)
@@ -140,7 +192,7 @@ namespace RoR2CharacterHue
 
         public void Reset()
         {
-            for (int i = 0; i < 4; i++) { Part(i); Skill(i); for (int l = 0; l < 4; l++) Layer(i, l); }
+            for (int i = 0; i < 4; i++) { Part(i); Skill(i); for (int l = 0; l < LayerCount; l++) Layer(i, l); }
             var _ = AllAttacks;
             foreach (var e in entries.Values) e.Reset();
             for (int i = 0; i < 4; i++) Follow[i].Value = DefaultFollow[i];

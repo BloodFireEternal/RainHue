@@ -66,7 +66,15 @@ namespace RoR2CharacterHue
 
                 Tint main = tints[(int)part];
                 bool fxMat = orig[i].shader != null && orig[i].shader.name.Contains("/FX/");
-                var mat = HueUtil.RecolorMaterial(orig[i], main, glow, fxMat);
+                Material mat;
+                if (part == Part.Suit && !fxMat)
+                {
+                    // Suit-class bodies are split by region: helmet pixels -> Bubble, emission-lit pixels -> Lights.
+                    var an = HueUtil.Analyze(orig[i]);
+                    if (an.x > 0.003f) hasBubble = true;
+                    mat = HueUtil.RecolorMaterialSplit(orig[i], tints[(int)Part.Suit], tints[(int)Part.Bubble], glow);
+                }
+                else mat = HueUtil.RecolorMaterial(orig[i], main, glow, fxMat);
                 info.defaultMaterial = mat;
                 if (info.renderer != null) info.renderer.sharedMaterial = mat;
                 infos[i] = info; // RendererInfo is a struct

@@ -83,6 +83,133 @@ namespace RoR2CharacterHue
             return tex;
         }
 
+        // ---------------------------------------------------------------- region split (one texture, several parts)
+        // Some survivors paint the helmet, body and glowing dots on ONE texture. Split by pixel:
+        //   light  = pixels the emission map lights up      -> Lights tint
+        //   bubble = bright, pale warm pixels (helmet glass) -> Bubble tint
+        //   rest   = suit
+        private static readonly Dictionary<(int, long, long, long, int), Texture2D> SplitTex = new Dictionary<(int, long, long, long, int), Texture2D>();
+        private static readonly Dictionary<int, Vector2> Analysis = new Dictionary<int, Vector2>();
+        private static readonly Dictionary<(int, long, long, long), Material> SplitMat = new Dictionary<(int, long, long, long), Material>();
+
+        private static Color32[] ReadPixels(Texture src, out int w, out int h)
+        {
+            w = src.width; h = src.height;
+            var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var prev = RenderTexture.active;
+            Graphics.Blit(src, rt);
+            RenderTexture.active = rt;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false, false);
+            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            RenderTexture.active = prev;
+            RenderTexture.ReleaseTemporary(rt);
+            var px = tex.GetPixels32();
+            Object.Destroy(tex);
+            return px;
+        }
+
+        private static bool IsBubblePixel(float hue01, float s, float v) =>
+            v > 0.68f && s > 0.07f && s < 0.68f && hue01 > 0.07f && hue01 < 0.22f;
+
+        private static Texture FirstTex(Material m, string[] props)
+        {
+            foreach (var p in props) if (m.HasProperty(p)) { var t = m.GetTexture(p); if (t != null) return t; }
+            return null;
+        }
+
+        /// <summary>x = fraction of bubble-looking pixels, y = fraction of emission-lit pixels (cached).</summary>
+        public static Vector2 Analyze(Material m)
+        {
+            if (m == null) return Vector2.zero;
+            if (Analysis.TryGetValue(m.GetInstanceID(), out var r)) return r;
+            var main = FirstTex(m, MainTexProps); var em = FirstTex(m, EmTexProps);
+            float b = 0, l = 0;
+            if (main != null && main.width >= 2)
+            {
+                var px = ReadPixels(main, out int w, out int h);
+                Color32[] ep = null; int ew = 0, eh = 0;
+                if (em != null) ep = ReadPixels(em, out ew, out eh);
+                int step = Mathf.Max(1, px.Length / 60000), n = 0, bc = 0, lc = 0;
+                for (int i = 0; i < px.Length; i += step)
+                {
+                    n++;
+                    Color.RGBToHSV(px[i], out float hh, out float s, out float v);
+                    if (IsBubblePixel(hh, s, v)) bc++;
+                    if (ep != null)
+                    {
+                        int x = (i % w) * ew / w, y = (i / w) * eh / h;
+                        var e = ep[y * ew + x];
+                        if (Mathf.Max(e.r, e.g, e.b) > 60) lc++;
+                    }
+                }
+                b = n > 0 ? (float)bc / n : 0; l = n > 0 ? (float)lc / n : 0;
+            }
+            r = new Vector2(b, l);
+            Analysis[m.GetInstanceID()] = r;
+            return r;
+        }
+
+        private static Texture2D SplitTexture(Texture main, Texture em, Tint suit, Tint bubble, Tint glow)
+        {
+            var key = (main.GetInstanceID(), suit.Key, bubble.Key, glow.Key, em != null ? em.GetInstanceID() : 0);
+            if (SplitTex.TryGetValue(key, out var c) && c != null) return c;
+            var px = ReadPixels(main, out int w, out int h);
+            Color32[] ep = null; int ew = 0, eh = 0;
+            if (em != null) ep = ReadPixels(em, out ew, out eh);
+            float sSuit = 1f + suit.Sat / 100f, vSuit = 1f + suit.Bright / 100f;
+            for (int i = 0; i < px.Length; i++)
+            {
+                var p = px[i];
+                Color.RGBToHSV(p, out float hh, out float s, out float v);
+                if (v < MinValue) continue;
+                Tint t; bool force = false; float floorS = 0f;
+                bool light = false;
+                if (ep != null) { var e = ep[((i / w) * eh / h) * ew + (i % w) * ew / w]; light = Mathf.Max(e.r, e.g, e.b) > 60; }
+                if (light) { if (!glow.On) continue; t = glow; force = true; }
+                else if (IsBubblePixel(hh, s, v)) { if (!bubble.On) continue; t = bubble; floorS = 0.45f; }
+                else { if (!suit.On) continue; if (s < MinSaturation) continue; t = suit; }
+                if (force) s = Mathf.Max(s, 0.85f);
+                s = Mathf.Max(s, floorS);
+                Color o = Color.HSVToRGB(Mathf.Repeat(t.Hue, 360f) / 360f, Mathf.Clamp01(s * (1f + t.Sat / 100f)), Mathf.Clamp01(v * (1f + t.Bright / 100f)), false);
+                px[i] = new Color32((byte)(o.r * 255f + .5f), (byte)(o.g * 255f + .5f), (byte)(o.b * 255f + .5f), p.a);
+            }
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, true, false);
+            tex.SetPixels32(px);
+            tex.Apply(true, false);
+            SplitTex[key] = tex;
+            return tex;
+        }
+
+        /// <summary>Recolor a body material region by region: suit pixels, bubble (helmet) pixels and emission-lit pixels.</summary>
+        public static Material RecolorMaterialSplit(Material src, Tint suit, Tint bubble, Tint glow)
+        {
+            if (src == null || (!suit.On && !bubble.On && !glow.On)) return src;
+            var key = (src.GetInstanceID(), suit.Key, bubble.Key, glow.Key);
+            if (SplitMat.TryGetValue(key, out var cached) && cached != null) return cached;
+            var m = new Material(src) { name = src.name + "_vanity" };
+            if (suit.On)
+                foreach (var p in MainColorProps)
+                    if (m.HasProperty(p)) m.SetColor(p, SetTint(m.GetColor(p), suit));
+            var main = FirstTex(m, MainTexProps);
+            var em = FirstTex(m, EmTexProps);
+            if (main != null && main.width >= 2)
+                foreach (var p in MainTexProps)
+                    if (m.HasProperty(p) && m.GetTexture(p) == main) { m.SetTexture(p, SplitTexture(main, em, suit, bubble, glow)); break; }
+            if (glow.On)
+            {
+                foreach (var p in EmColorProps)
+                    if (m.HasProperty(p))
+                    {
+                        var c = m.GetColor(p);
+                        if (Mathf.Max(c.r, c.g, c.b) > 0.02f) m.SetColor(p, SetTint(c, glow, true));
+                    }
+                foreach (var p in EmTexProps)
+                    if (m.HasProperty(p)) { var t = m.GetTexture(p); if (t != null) m.SetTexture(p, RecolorTexture(t, glow, true)); }
+            }
+            SplitMat[key] = m;
+            return m;
+        }
+
         /// <summary>
         /// main recolors diffuse color/texture, glow recolors emission color/texture. Either may be Off.
         /// fx = true for effect materials (also recolors _RemapTex ramps).

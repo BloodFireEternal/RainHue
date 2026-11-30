@@ -34,6 +34,10 @@ namespace RoR2CharacterHue
         private RectTransform paletteButton, panel, content;
         private TMP_Text paletteLabel, hoverLabel;
         private bool meshes;
+        private Button template;
+        private RectTransform leftPanel;
+        private CanvasGroup leftGroup;
+        private float leftAlpha = 1f;
         private ScrollRect scroll;
         private float nextCheck;
         private bool open;
@@ -82,6 +86,8 @@ namespace RoR2CharacterHue
                 var now = ModelRecolor.ProfileInScene();
                 if (now != null && now != profile) { profile = now; selKind = Kind.Part; selA = 0; Rebuild(); }
             }
+            if (menu && !paletteStyled) { paletteStyled = true; CaptureStyle(); RestylePalette(); }
+            if (!menu) paletteStyled = false;
             paletteButton.gameObject.SetActive(menu);
             if (paletteLabel != null) paletteLabel.text = open ? "ARMORY" : "PALETTE";
         }
@@ -92,7 +98,9 @@ namespace RoR2CharacterHue
             if (font == null)
                 foreach (var t in FindObjectsOfType<HGTextMeshProUGUI>())
                     if (t.font != null) { font = t.font; break; }
+            CaptureStyle();
             if (panel == null) BuildPanel();
+            PlacePanel();
             open = true;
             panel.gameObject.SetActive(true);
             Rebuild();
@@ -103,6 +111,8 @@ namespace RoR2CharacterHue
         {
             open = false;
             if (panel != null) panel.gameObject.SetActive(false);
+            if (leftGroup != null) { leftGroup.alpha = leftAlpha; leftGroup.blocksRaycasts = true; leftGroup.interactable = true; }
+            leftGroup = null;
         }
 
         // ------------------------------------------------------------------ static chrome
@@ -158,14 +168,15 @@ namespace RoR2CharacterHue
             }
             Divider(content, 34, 94, 592);
 
-            if (view == 0 && meshes) BuildMeshesView(); else BuildColorsView();
+            try { if (view == 0 && meshes) BuildMeshesView(); else BuildColorsView(); }
+            catch (Exception e) { Plugin.Log.LogError("[UI] list/editor failed: " + e); }
 
             Divider(content, 34, 786, 592);
             MakeButton(content, "RESET", 34, 796, 100, 34, 15, false).onClick.AddListener(() =>
             {
                 profile.Reset(); Plugin.OnProfileChanged(); Rebuild();
             });
-            BuildPresetBar();
+            try { BuildPresetBar(); } catch (Exception e) { Plugin.Log.LogError("[UI] preset bar failed: " + e); }
             MakeButton(content, "CLOSE", 548, 796, 78, 34, 14, false).onClick.AddListener(Close);
         }
 
@@ -224,6 +235,11 @@ namespace RoR2CharacterHue
 
         private void BuildColorsView()
         {
+            try { BuildColorsViewInner(); } finally { }
+        }
+
+        private void BuildColorsViewInner()
+        {
             hoverLabel = Label(content, "", 34, 388, 592, 46, 14, Dim, TextAlignmentOptions.TopLeft);
             if (view == 0)
             {
@@ -277,6 +293,7 @@ namespace RoR2CharacterHue
                 }
             }
             Canvas.ForceUpdateCanvases();
+            try { BuildEditor(); } catch (Exception e) { Plugin.Log.LogError("[UI] editor failed: " + e); }
         }
 
         private static readonly string[] PartHelp = {
@@ -350,7 +367,7 @@ namespace RoR2CharacterHue
             var toggleBg = (Image)toggle.targetGraphic;
             var toggleText = toggle.GetComponentInChildren<TMP_Text>();
 
-            Slider hueSlider = null;
+            Bar hueBar = null;
             Action refreshToggle = () =>
             {
                 bool on = e.On;
@@ -359,7 +376,7 @@ namespace RoR2CharacterHue
             };
             Action changed = () => { refreshToggle(); RefreshList(); Plugin.OnProfileChanged(); };
 
-            hueSlider = SliderRow("HUE", 496, e.Hue, 0, 359, e.DefaultHue, Rainbow(), v => v + "°", changed, () => e.On);
+            hueBar = SliderRow("HUE", 496, e.Hue, 0, 359, e.DefaultHue, Rainbow(), v => v + "°", changed, () => e.On);
             SliderRow("SATURATION", 566, e.Sat, -100, 100, 0, GreyRamp(), v => (v > 0 ? "+" : "") + v + "%", changed, () => e.On);
             SliderRow("BRIGHTNESS", 636, e.Bright, -100, 100, 0, DarkRamp(), v => (v > 0 ? "+" : "") + v + "%", changed, () => e.On);
             refreshToggle();
@@ -367,9 +384,9 @@ namespace RoR2CharacterHue
             toggle.onClick.AddListener(() =>
             {
                 if (e.On) e.Hue.Value = -1;
-                else e.Hue.Value = Mathf.RoundToInt(hueSlider.value);
+                else e.Hue.Value = hueBar.Value;
                 changed();
-                if (hueSlider != null) { var hv = hueSlider.GetComponentInParent<RectTransform>(); }
+                Rebuild();
             });
 
             // skill entries: what the attack follows when it has no color of its own
@@ -393,52 +410,67 @@ namespace RoR2CharacterHue
                 Label(content, "Change a slider to switch this part on. Wrong mesh? See MESHES.", 34, 710, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
         }
 
-        /// <summary>A labelled slider row bound to a config entry. Dragging a hue slider that is OFF turns it on.</summary>
-        private Slider SliderRow(string label, float y, ConfigEntry<int> entry, int min, int max, int fallback,
-                                 Sprite track, Func<int, string> fmt, Action changed, Func<bool> active)
+        /// <summary>Simple drag bar (Unity's Slider proved unreliable inside the lobby UI).</summary>
+        private class Bar : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IDragHandler
+        {
+            public RectTransform Track, Handle;
+            public int Min, Max, Value;
+            public Action<int> OnChange;
+            public void SetValue(int v, bool notify)
+            {
+                Value = Mathf.Clamp(v, Min, Max);
+                float t = Max == Min ? 0f : (float)(Value - Min) / (Max - Min);
+                Handle.anchorMin = Handle.anchorMax = new Vector2(t, 0.5f);
+                Handle.anchoredPosition = Vector2.zero;
+                if (notify && OnChange != null) OnChange(Value);
+            }
+            public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e) { Drag(e); }
+            public void OnDrag(UnityEngine.EventSystems.PointerEventData e) { Drag(e); }
+            private void Drag(UnityEngine.EventSystems.PointerEventData e)
+            {
+                if (RectTransformUtility.ScreenPointToLocalPointInRectangle(Track, e.position, e.pressEventCamera, out var l))
+                {
+                    float t = Mathf.InverseLerp(Track.rect.xMin, Track.rect.xMax, l.x);
+                    SetValue(Mathf.RoundToInt(Mathf.Lerp(Min, Max, t)), true);
+                }
+            }
+        }
+
+        /// <summary>A labelled bar row bound to a config entry. Dragging a hue bar that is OFF turns it on.</summary>
+        private Bar SliderRow(string label, float y, ConfigEntry<int> entry, int min, int max, int fallback,
+                              Sprite track, Func<int, string> fmt, Action changed, Func<bool> active)
         {
             Label(content, label, 34, y, 240, 22, 16, Accent, TextAlignmentOptions.Left);
             var valueText = Label(content, "", 380, y, 246, 22, 16, Accent, TextAlignmentOptions.Right);
 
             var frame = NewRect("frame", content); Place(frame, 32, y + 26, 596, 30);
-            frame.gameObject.AddComponent<Image>().color = Outline;
-            var sr = NewRect("slider", content); Place(sr, 34, y + 28, 592, 26);
-            var trackImg = sr.gameObject.AddComponent<Image>();
-            trackImg.sprite = track;
-            var slider = sr.gameObject.AddComponent<Slider>();
+            var fi = frame.gameObject.AddComponent<Image>(); fi.color = Outline; fi.raycastTarget = false;
+            var tr = NewRect("track", content); Place(tr, 34, y + 28, 592, 26);
+            var trackImg = tr.gameObject.AddComponent<Image>();
+            trackImg.sprite = track; trackImg.color = Color.white;
+            var handle = NewRect("handle", tr);
+            handle.sizeDelta = new Vector2(10, 38);
+            var hi = handle.gameObject.AddComponent<Image>(); hi.color = Color.white; hi.raycastTarget = false;
+            var hf = NewRect("hf", handle); hf.anchorMin = Vector2.zero; hf.anchorMax = Vector2.one;
+            hf.offsetMin = new Vector2(-2, -2); hf.offsetMax = new Vector2(2, 2);
+            hf.SetAsFirstSibling();
+            var hfi = hf.gameObject.AddComponent<Image>(); hfi.color = Ink; hfi.raycastTarget = false;
 
-            var area = NewRect("area", sr);
-            area.anchorMin = Vector2.zero; area.anchorMax = Vector2.one;
-            area.offsetMin = new Vector2(5, 0); area.offsetMax = new Vector2(-5, 0);
-            var handle = NewRect("handle", area);
-            handle.anchorMin = new Vector2(0, 0); handle.anchorMax = new Vector2(0, 1);
-            handle.sizeDelta = new Vector2(10, 10);
-            var handleImg = handle.gameObject.AddComponent<Image>(); handleImg.color = Color.white;
-
-            slider.handleRect = handle; slider.targetGraphic = handleImg;
-            slider.direction = Slider.Direction.LeftToRight;
-            slider.minValue = min; slider.maxValue = max; slider.wholeNumbers = true;
             bool isHue = min == 0 && max == 359;
-            slider.SetValueWithoutNotify(isHue && entry.Value < 0 ? fallback : entry.Value);
+            var bar = tr.gameObject.AddComponent<Bar>();
+            bar.Track = tr; bar.Handle = handle; bar.Min = min; bar.Max = max;
 
             Action visuals = () =>
             {
                 bool on = active();
-                int shown = Mathf.RoundToInt(slider.value);
-                valueText.text = isHue && !on ? "OFF" : fmt(shown);
+                valueText.text = isHue && !on ? "OFF" : fmt(bar.Value);
                 valueText.color = on ? Accent : Dim;
-                trackImg.color = on || isHue ? (on ? Color.white : new Color(1, 1, 1, 0.4f)) : new Color(1, 1, 1, 0.4f);
+                trackImg.color = on ? Color.white : new Color(1, 1, 1, 0.45f);
             };
+            bar.OnChange = v => { entry.Value = v; changed(); visuals(); };
+            bar.SetValue(isHue && entry.Value < 0 ? fallback : entry.Value, false);
             visuals();
-
-            slider.onValueChanged.AddListener(v =>
-            {
-                if (isHue || active()) entry.Value = Mathf.RoundToInt(v); // sat/bright only matter once the part is on
-                else entry.Value = Mathf.RoundToInt(v);
-                changed();
-                visuals();
-            });
-            return slider;
+            return bar;
         }
 
         // ---------------------------------------------------------------- meshes view
@@ -501,6 +533,133 @@ namespace RoR2CharacterHue
             }
         }
 
+        // ------------------------------------------------------------------ game UI integration
+
+        private bool styleDumped, paletteStyled;
+
+        private void RestylePalette()
+        {
+            if (template == null) return;
+            var btn = CloneButton((RectTransform)transform, "PALETTE", 0, 0, 190, 54, 24, false);
+            if (btn == null) return;
+            var rt = (RectTransform)btn.transform;
+            rt.anchorMin = rt.anchorMax = Vector2.zero; rt.pivot = Vector2.zero;
+            rt.anchoredPosition = new Vector2(40, 40); rt.sizeDelta = new Vector2(190, 54);
+            btn.onClick.AddListener(() => { if (open) Close(); else Open(); });
+            var lab = btn.GetComponentInChildren<TMP_Text>(true);
+            if (paletteButton != null) Destroy(paletteButton.gameObject);
+            paletteButton = rt; if (lab != null) paletteLabel = lab;
+        }
+
+        /// <summary>Borrow the game's own button + panel look, and find the character panel to cover.</summary>
+        private void CaptureStyle()
+        {
+            template = null; leftPanel = null;
+            try
+            {
+                Transform root = null;
+                var csc = FindObjectOfType<CharacterSelectController>();
+                if (csc != null) root = csc.transform;
+                else { var ps = FindObjectOfType<PauseScreenController>(); if (ps != null) root = ps.transform; }
+                if (root == null) return;
+
+                Button best = null; int bestScore = -1;
+                foreach (var b in root.GetComponentsInChildren<HGButton>(true))
+                {
+                    if (b.GetComponent<Image>() == null || b.GetComponentInChildren<TMP_Text>(true) == null) continue;
+                    if (b.transform.IsChildOf(transform)) continue;
+                    string n = b.name.ToLowerInvariant();
+                    int score = (n.Contains("back") ? 3 : 0) + (n.Contains("ready") ? 2 : 0) + (n.Contains("button") ? 1 : 0);
+                    var rt0 = b.transform as RectTransform;
+                    if (rt0 != null && rt0.rect.width > 40 && rt0.rect.width < 700) score += 1;
+                    if (score > bestScore) { best = b; bestScore = score; }
+                }
+                template = best;
+
+                foreach (var t in root.GetComponentsInChildren<RectTransform>(true))
+                    if (t.name.IndexOf("LeftHandPanel", StringComparison.OrdinalIgnoreCase) >= 0) { leftPanel = t; break; }
+
+                if (!styleDumped)
+                {
+                    styleDumped = true;
+                    Plugin.Log.LogInfo("[UI] template button: " + (template != null ? template.name : "none") + ", left panel: " + (leftPanel != null ? leftPanel.name : "none"));
+                    foreach (Transform c in root)
+                        Plugin.Log.LogInfo("[UI] root child: " + c.name);
+                    if (leftPanel != null)
+                        foreach (Transform c in leftPanel)
+                            Plugin.Log.LogInfo("[UI] leftpanel child: " + c.name);
+                }
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("[UI] style capture failed: " + e.Message); }
+        }
+
+        /// <summary>Sit exactly over the game's character panel (hiding it while open); fall back to the left edge.</summary>
+        private void PlacePanel()
+        {
+            var canvasRt = (RectTransform)transform;
+            float scale = 1f; Vector2 topLeft = new Vector2(30, 20);
+            try
+            {
+                if (leftPanel != null && leftPanel.gameObject.activeInHierarchy)
+                {
+                    var c = new Vector3[4];
+                    leftPanel.GetWorldCorners(c); // 0 bottom-left, 1 top-left, 2 top-right, 3 bottom-right (screen px for overlay canvases)
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRt, c[1], null, out var tl);
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRt, c[3], null, out var br);
+                    float w = br.x - tl.x, h = tl.y - br.y;
+                    if (w > 200 && h > 200)
+                    {
+                        scale = Mathf.Min(w / 660f, h / 840f);
+                        topLeft = new Vector2(tl.x + canvasRt.rect.width / 2f, canvasRt.rect.height / 2f - tl.y);
+                        leftGroup = leftPanel.GetComponent<CanvasGroup>() ?? leftPanel.gameObject.AddComponent<CanvasGroup>();
+                        leftAlpha = leftGroup.alpha;
+                        leftGroup.alpha = 0f; leftGroup.blocksRaycasts = false; leftGroup.interactable = false;
+
+                        // borrow the panel's own background look
+                        var src = leftPanel.GetComponent<Image>();
+                        var dst = panel.GetComponent<Image>();
+                        if (src != null && src.sprite != null && dst != null) { dst.sprite = src.sprite; dst.type = src.type; dst.color = new Color(src.color.r, src.color.g, src.color.b, Mathf.Max(0.97f, src.color.a)); }
+                    }
+                }
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("[UI] place failed: " + e.Message); }
+            panel.anchoredPosition = new Vector2(topLeft.x, -topLeft.y);
+            panel.localScale = new Vector3(scale, scale, 1f);
+        }
+
+        private static readonly HashSet<string> KeepTypes = new HashSet<string>
+            { "HGButton", "MPButton", "Button", "ButtonSkinController", "MPEventSystemLocator", "UIJuicer", "Image", "CanvasRenderer", "HGTextMeshProUGUI", "TextMeshProUGUI", "LayoutElement", "RectTransform", "Transform" };
+
+        /// <summary>A button cloned from the game's own, so it has the exact same look. Null if no template.</summary>
+        private Button CloneButton(RectTransform parent, string text, float x, float y, float w, float h, float size, bool selected)
+        {
+            if (template == null) return null;
+            try
+            {
+                var go = Instantiate(template.gameObject, parent, false);
+                go.name = "btn_" + text;
+                go.SetActive(true);
+                foreach (var c in go.GetComponentsInChildren<Component>(true))
+                    if (c != null && !KeepTypes.Contains(c.GetType().Name)) Destroy(c);
+                var rt = (RectTransform)go.transform;
+                Place(rt, x, y, w, h);
+                var btn = go.GetComponent<Button>();
+                if (btn == null) { Destroy(go); return null; }
+                btn.onClick = new Button.ButtonClickedEvent();
+                btn.interactable = true;
+                TMP_Text label = go.GetComponentInChildren<TMP_Text>(true);
+                if (label != null)
+                {
+                    label.text = text; label.fontSize = size; label.alignment = TextAlignmentOptions.Center;
+                    label.enableWordWrapping = false; label.overflowMode = TextOverflowModes.Ellipsis;
+                    var lr = label.rectTransform; lr.anchorMin = Vector2.zero; lr.anchorMax = Vector2.one; lr.offsetMin = new Vector2(4, 0); lr.offsetMax = new Vector2(-4, 0);
+                }
+                if (selected) { var f = NewRect("sel", rt); f.anchorMin = Vector2.zero; f.anchorMax = Vector2.one; f.offsetMin = f.offsetMax = Vector2.zero; Frame(f, Accent, 3); }
+                return btn;
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("[UI] clone button failed: " + e.Message); return null; }
+        }
+
         // ------------------------------------------------------------------ UI helpers
 
         private Sprite Rainbow()
@@ -538,30 +697,32 @@ namespace RoR2CharacterHue
             rt.sizeDelta = new Vector2(w, h);
         }
 
-        private static void Frame(RectTransform rt)
+        private static void Frame(RectTransform rt) { Frame(rt, Outline, 2); }
+
+        private static void Frame(RectTransform rt, Color color, float thick)
         {
-            Edge(rt, "t", 0, 1, true);
-            Edge(rt, "b", 0, 0, true);
-            Edge(rt, "l", 0, 0, false);
-            Edge(rt, "r", 1, 0, false);
+            Edge(rt, "t", 0, 1, true, color, thick);
+            Edge(rt, "b", 0, 0, true, color, thick);
+            Edge(rt, "l", 0, 0, false, color, thick);
+            Edge(rt, "r", 1, 0, false, color, thick);
         }
 
-        private static void Edge(RectTransform parent, string n, float ax, float ay, bool horizontal)
+        private static void Edge(RectTransform parent, string n, float ax, float ay, bool horizontal, Color color, float thick)
         {
             var e = NewRect("edge_" + n, parent);
             if (horizontal)
             {
                 e.anchorMin = new Vector2(0, ay); e.anchorMax = new Vector2(1, ay);
-                e.pivot = new Vector2(0.5f, ay); e.sizeDelta = new Vector2(0, 2);
+                e.pivot = new Vector2(0.5f, ay); e.sizeDelta = new Vector2(0, thick);
             }
             else
             {
                 e.anchorMin = new Vector2(ax, 0); e.anchorMax = new Vector2(ax, 1);
-                e.pivot = new Vector2(ax, 0.5f); e.sizeDelta = new Vector2(2, 0);
+                e.pivot = new Vector2(ax, 0.5f); e.sizeDelta = new Vector2(thick, 0);
             }
             e.anchoredPosition = Vector2.zero;
             var img = e.gameObject.AddComponent<Image>();
-            img.color = Outline; img.raycastTarget = false;
+            img.color = color; img.raycastTarget = false;
         }
 
         private static void Divider(RectTransform parent, float x, float y, float w)
@@ -596,6 +757,8 @@ namespace RoR2CharacterHue
 
         private Button MakeButton(RectTransform parent, string text, float x, float y, float w, float h, float size, bool selected)
         {
+            var cl = CloneButton(parent, text, x, y, w, h, size, selected);
+            if (cl != null) return cl;
             var rt = NewRect("btn_" + text, parent);
             Place(rt, x, y, w, h);
             var img = rt.gameObject.AddComponent<Image>();

@@ -32,6 +32,8 @@ namespace RoR2CharacterHue
 
         private Canvas canvas;
         private RectTransform paletteButton, panel, content;
+        private TMP_Text paletteLabel, hoverLabel;
+        private bool meshes;
         private ScrollRect scroll;
         private bool open;
         private int view;               // 0 = colors, 1 = meshes
@@ -41,7 +43,6 @@ namespace RoR2CharacterHue
         private SurvivorProfile profile;
         private TMP_FontAsset font;
         private Sprite rainbow, greyRamp, darkRamp;
-        private float nextCheck, savedScroll = 1f;
         private int partsPage;
         private readonly List<Action> listRefreshers = new List<Action>();
 
@@ -78,7 +79,8 @@ namespace RoR2CharacterHue
                 var now = ModelRecolor.ProfileInScene();
                 if (now != null && now != profile) { profile = now; selKind = Kind.Part; selA = 0; Rebuild(); }
             }
-            paletteButton.gameObject.SetActive(menu && !open);
+            paletteButton.gameObject.SetActive(menu);
+            if (paletteLabel != null) paletteLabel.text = open ? "ARMORY" : "PALETTE";
         }
 
         private void Open()
@@ -90,8 +92,8 @@ namespace RoR2CharacterHue
             if (panel == null) BuildPanel();
             open = true;
             panel.gameObject.SetActive(true);
-            paletteButton.gameObject.SetActive(false);
             Rebuild();
+            paletteButton.SetAsLastSibling();
         }
 
         private void Close()
@@ -110,20 +112,20 @@ namespace RoR2CharacterHue
             rt.anchoredPosition = new Vector2(40, 40);
             rt.sizeDelta = new Vector2(190, 54);
             Frame(rt);
-            AddButton(rt, BtnBg, Open);
+            AddButton(rt, BtnBg, () => { if (open) Close(); else Open(); });
             var stripe = NewRect("stripe", rt); Place(stripe, 0, 0, 5, 54); stripe.gameObject.AddComponent<Image>().color = Accent;
-            Label(rt, "PALETTE", 22, 0, 160, 30, 24, Accent, TextAlignmentOptions.Left, 12);
+            paletteLabel = Label(rt, "PALETTE", 22, 12, 160, 30, 24, Accent, TextAlignmentOptions.Left);
             paletteButton = rt;
         }
 
         private void BuildPanel()
         {
             panel = NewRect("VanityPanel", transform);
-            panel.anchorMin = panel.anchorMax = new Vector2(1, 0.5f);
-            panel.pivot = new Vector2(1, 0.5f);
-            panel.anchoredPosition = new Vector2(-30, 0);
+            panel.anchorMin = panel.anchorMax = new Vector2(0, 1);
+            panel.pivot = new Vector2(0, 1);
+            panel.anchoredPosition = new Vector2(30, -20);
             panel.sizeDelta = new Vector2(660, 840);
-            panel.gameObject.AddComponent<Image>().color = PanelBg;
+            panel.gameObject.AddComponent<Image>().color = new Color(0.03f, 0.04f, 0.06f, 0.99f);
             Frame(panel);
             var stripe = NewRect("stripe", panel); Place(stripe, 0, 0, 6, 840); stripe.gameObject.AddComponent<Image>().color = Accent;
             content = NewRect("content", panel);
@@ -134,18 +136,26 @@ namespace RoR2CharacterHue
 
         private void Rebuild()
         {
-            if (scroll != null) savedScroll = scroll.verticalNormalizedPosition;
             scroll = null;
             listRefreshers.Clear();
             for (int i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
 
             Label(content, "VANITY", 34, 18, 300, 44, 36, Accent, TextAlignmentOptions.Left);
             Label(content, profile.Display.ToUpperInvariant(), 34, 58, 300, 24, 18, Dim, TextAlignmentOptions.Left);
-            MakeButton(content, "COLORS", 360, 24, 124, 40, 16, view == 0).onClick.AddListener(() => { view = 0; Rebuild(); });
-            MakeButton(content, "MESHES", 492, 24, 124, 40, 16, view == 1).onClick.AddListener(() => { view = 1; Rebuild(); });
+            string[] tabs = { "SKIN", "ATTACK", "ITEMS" };
+            for (int i = 0; i < 3; i++)
+            {
+                int v = i;
+                MakeButton(content, tabs[i], 300 + i * 112, 24, 106, 40, 16, view == i).onClick.AddListener(() =>
+                {
+                    view = v; meshes = false;
+                    selKind = v == 0 ? Kind.Part : v == 1 ? Kind.All : Kind.Item; selA = 0; selB = 0;
+                    Rebuild();
+                });
+            }
             Divider(content, 34, 94, 592);
 
-            if (view == 0) BuildColorsView(); else BuildMeshesView();
+            if (view == 0 && meshes) BuildMeshesView(); else BuildColorsView();
 
             Divider(content, 34, 786, 592);
             MakeButton(content, "RESET SURVIVOR", 34, 796, 190, 34, 15, false).onClick.AddListener(() =>
@@ -159,94 +169,72 @@ namespace RoR2CharacterHue
 
         private void BuildColorsView()
         {
-            BuildList();
-            BuildEditor();
-        }
-
-        private void BuildList()
-        {
-            var sv = NewRect("scroll", content); Place(sv, 34, 104, 592, 330);
-            sv.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.03f);
-            var vp = NewRect("viewport", sv);
-            vp.anchorMin = Vector2.zero; vp.anchorMax = Vector2.one; vp.offsetMin = Vector2.zero; vp.offsetMax = Vector2.zero;
-            vp.gameObject.AddComponent<RectMask2D>();
-            var vpImg = vp.gameObject.AddComponent<Image>(); vpImg.color = new Color(0, 0, 0, 0.001f);
-
-            var list = NewRect("list", vp);
-            list.anchorMin = new Vector2(0, 1); list.anchorMax = new Vector2(1, 1); list.pivot = new Vector2(0.5f, 1);
-            list.anchoredPosition = Vector2.zero; list.sizeDelta = Vector2.zero;
-            var vlg = list.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.spacing = 5; vlg.padding = new RectOffset(4, 12, 4, 4);
-            vlg.childControlWidth = true; vlg.childControlHeight = true;
-            vlg.childForceExpandWidth = true; vlg.childForceExpandHeight = false;
-            list.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-            scroll = sv.gameObject.AddComponent<ScrollRect>();
-            scroll.viewport = vp; scroll.content = list;
-            scroll.horizontal = false; scroll.vertical = true;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 35f;
-
-            // PARTS
-            Header(list, "PARTS");
-            for (int i = 0; i < 4; i++)
+            hoverLabel = Label(content, "", 34, 388, 592, 46, 14, Dim, TextAlignmentOptions.TopLeft);
+            if (view == 0)
             {
-                int idx = i;
-                string note = profile.Present[i] ? "" : "   (not on this survivor)";
-                Row(list, PartNames[i] + note, false, Kind.Part, idx, 0, null, () => profile.Part(idx).Value);
-            }
-
-            // ATTACKS
-            Header(list, "ATTACKS");
-            Row(list, "ALL ATTACKS", false, Kind.All, 0, 0, null, () => profile.AllAttacks.Value);
-            for (int s = 0; s < 4; s++)
-            {
-                int slot = s;
-                Row(list, SurvivorProfile.SlotShort[s], false, Kind.Skill, slot, 0, null, () => profile.Skill(slot).Value);
-                bool expanded = (selKind == Kind.Skill || selKind == Kind.Layer) && selA == slot;
-                if (!expanded) continue;
-                for (int l = 0; l < 4; l++)
+                for (int i = 0; i < 4; i++)
                 {
-                    int layer = l;
-                    Row(list, SurvivorProfile.LayerLabels[l].ToUpperInvariant(), true, Kind.Layer, slot, layer, null,
-                        () => profile.Layer(slot, layer).Value);
+                    int idx = i;
+                    string nm = PartNames[i] + (profile.Present[i] ? "" : "\nnot on this survivor");
+                    Box(34 + i * 112, 112, 106, 84, nm, () => profile.Part(idx).Value, Kind.Part, idx, 0, null,
+                        PartHelp[i]);
+                }
+                var mb = MakeButton(content, "MESHES", 34, 214, 150, 40, 15, false);
+                mb.onClick.AddListener(() => { meshes = true; Rebuild(); });
+                Label(content, "Wrong piece colored? Assign meshes by hand.", 196, 222, 430, 26, 13, Dim, TextAlignmentOptions.Left);
+            }
+            else if (view == 1)
+            {
+                Box(34, 112, 106, 70, "ALL", () => profile.AllAttacks.Value, Kind.All, 0, 0, null, "Every attack that follows ALL uses this color.");
+                for (int s = 0; s < 4; s++)
+                {
+                    int slot = s;
+                    Box(34 + (s + 1) * 112 - (s == 3 ? 0 : 0), 112, 106, 70, SurvivorProfile.SlotShort[s], () => profile.Skill(slot).Value,
+                        Kind.Skill, slot, 0, null, "Colors the whole " + SurvivorProfile.SlotShort[s].ToLowerInvariant() + " attack. Pick a layer below to refine it.");
+                }
+                bool skill = selKind == Kind.Skill || selKind == Kind.Layer;
+                if (skill)
+                {
+                    int slot = selA;
+                    Label(content, SurvivorProfile.SlotShort[slot] + " LAYERS", 34, 200, 400, 24, 15, Dim, TextAlignmentOptions.Left);
+                    for (int l = 0; l < 4; l++)
+                    {
+                        int layer = l;
+                        Box(34 + l * 112, 228, 106, 70, SurvivorProfile.LayerLabels[l].ToUpperInvariant(), () => profile.Layer(slot, layer).Value,
+                            Kind.Layer, slot, layer, null, LayerHelp[l]);
+                    }
+                }
+                else Label(content, "Pick a skill to color its muzzle, projectile, impact and area separately.", 34, 200, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
+            }
+            else
+            {
+                var owned = ItemFx.OwnedWithEffects(Plugin.LocalBody());
+                if (owned.Count == 0)
+                    Label(content, "Items with effects (missiles, on-kill, on-hit) appear here during a run. Open the ARMORY from the pause menu.", 34, 112, 592, 60, 15, Dim, TextAlignmentOptions.TopLeft);
+                int n = 0;
+                foreach (var name in owned)
+                {
+                    if (n >= 14) break;
+                    string it = name;
+                    Box(34 + (n % 2) * 300, 112 + (n / 2) * 34, 292, 30, ItemFx.DisplayName(it).ToUpperInvariant(), () => profile.Item(it).Value,
+                        Kind.Item, 0, 0, it, "Colors this item's effects.", true);
+                    n++;
                 }
             }
-
-            // ITEMS
-            Header(list, "ITEM EFFECTS");
-            var owned = ItemFx.OwnedWithEffects(Plugin.LocalBody());
-            if (owned.Count == 0)
-            {
-                var hint = Header(list, "Items with effects show up here during a run (open the palette from the pause menu).");
-                hint.fontSize = 13;
-            }
-            foreach (var name in owned)
-            {
-                string n = name;
-                Row(list, ItemFx.DisplayName(n).ToUpperInvariant(), false, Kind.Item, 0, 0, n, () => profile.Item(n).Value);
-            }
-
             Canvas.ForceUpdateCanvases();
-            scroll.verticalNormalizedPosition = Mathf.Clamp01(savedScroll);
         }
 
-        private TMP_Text Header(RectTransform list, string text)
-        {
-            var rt = NewRect("header", list);
-            rt.gameObject.AddComponent<LayoutElement>().preferredHeight = 26;
-            var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
-            if (font != null) t.font = font;
-            t.text = text; t.fontSize = 14; t.color = Dim; t.alignment = TextAlignmentOptions.BottomLeft;
-            t.raycastTarget = false; t.enableWordWrapping = false; t.overflowMode = TextOverflowModes.Ellipsis;
-            return t;
-        }
+        private static readonly string[] PartHelp = {
+            "The main body, armor and cloth.", "Glass, visors and domes.", "Glowing parts, emissive lights and trim.", "Guns, bows, arrows, blades and held items." };
+        private static readonly string[] LayerHelp = {
+            "Flash and trail right at the weapon when you fire.", "The bolt, arrow or shot while it flies.",
+            "Sparks and explosions where it lands.", "Ground rings, walls, zones and pulses." };
 
-        private void Row(RectTransform list, string text, bool indent, Kind kind, int a, int b, string item, Func<Tint> tint)
+        private void Box(float x, float y, float w, float h, string text, Func<Tint> tint, Kind kind, int a, int b, string item, string help, bool wide = false)
         {
             bool selected = selKind == kind && selA == a && (kind != Kind.Layer || selB == b) && (kind != Kind.Item || selItem == item);
-            var rt = NewRect("row", list);
-            rt.gameObject.AddComponent<LayoutElement>().preferredHeight = 38;
+            var rt = NewRect("box", content);
+            Place(rt, x, y, w, h);
             var img = rt.gameObject.AddComponent<Image>();
             img.color = selected ? BtnSel : BtnBg;
             var btn = rt.gameObject.AddComponent<Button>();
@@ -254,31 +242,29 @@ namespace RoR2CharacterHue
             var c = btn.colors;
             c.normalColor = new Color(0.85f, 0.85f, 0.85f); c.highlightedColor = Color.white; c.pressedColor = new Color(0.65f, 0.65f, 0.65f);
             btn.colors = c;
-
-            var lbl = NewRect("label", rt);
-            lbl.anchorMin = Vector2.zero; lbl.anchorMax = Vector2.one;
-            lbl.offsetMin = new Vector2(indent ? 36 : 14, 0); lbl.offsetMax = new Vector2(-50, 0);
-            var t = lbl.gameObject.AddComponent<TextMeshProUGUI>();
-            if (font != null) t.font = font;
-            t.text = text; t.fontSize = 17; t.color = selected ? Ink : Accent; t.alignment = TextAlignmentOptions.MidlineLeft;
-            t.raycastTarget = false; t.enableWordWrapping = false; t.overflowMode = TextOverflowModes.Ellipsis;
+            Frame(rt);
 
             var sw = NewRect("swatch", rt);
-            sw.anchorMin = sw.anchorMax = new Vector2(1, 0.5f); sw.pivot = new Vector2(1, 0.5f);
-            sw.anchoredPosition = new Vector2(-14, 0); sw.sizeDelta = new Vector2(22, 22);
-            var swFrame = NewRect("f", sw); swFrame.anchorMin = Vector2.zero; swFrame.anchorMax = Vector2.one;
-            swFrame.offsetMin = new Vector2(-2, -2); swFrame.offsetMax = new Vector2(2, 2);
-            var ff = swFrame.gameObject.AddComponent<Image>(); ff.color = Outline; ff.raycastTarget = false;
+            if (wide) { sw.anchorMin = sw.anchorMax = new Vector2(1, 0.5f); sw.pivot = new Vector2(1, 0.5f); sw.anchoredPosition = new Vector2(-8, 0); sw.sizeDelta = new Vector2(18, 18); }
+            else { sw.anchorMin = sw.anchorMax = new Vector2(0.5f, 0); sw.pivot = new Vector2(0.5f, 0); sw.anchoredPosition = new Vector2(0, 8); sw.sizeDelta = new Vector2(w - 24, 14); }
             var swImg = sw.gameObject.AddComponent<Image>(); swImg.raycastTarget = false;
             Action refresh = () => swImg.color = SwatchColor(tint());
             refresh();
             listRefreshers.Add(refresh);
 
-            btn.onClick.AddListener(() =>
-            {
-                selKind = kind; selA = a; selB = b; selItem = item;
-                Rebuild();
-            });
+            var t = Label(rt, text, wide ? 10 : 4, wide ? 3 : 6, wide ? w - 40 : w - 8, wide ? h - 6 : h - 30, wide ? 13 : 15,
+                          selected ? Ink : Accent, wide ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.Top);
+            t.enableWordWrapping = !wide;
+
+            var trig = rt.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
+            var enter = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
+            enter.callback.AddListener(_ => { if (hoverLabel != null) hoverLabel.text = help; });
+            trig.triggers.Add(enter);
+            var exit = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.PointerExit };
+            exit.callback.AddListener(_ => { if (hoverLabel != null) hoverLabel.text = ""; });
+            trig.triggers.Add(exit);
+
+            btn.onClick.AddListener(() => { selKind = kind; selA = a; selB = b; selItem = item; Rebuild(); });
         }
 
         private static Color SwatchColor(Tint t) => t.On
@@ -404,7 +390,7 @@ namespace RoR2CharacterHue
 
         private void BuildMeshesView()
         {
-            Label(content, "MESHES", 34, 104, 200, 24, 16, Dim, TextAlignmentOptions.Left);
+            MakeButton(content, "< BACK", 34, 104, 120, 30, 14, false).onClick.AddListener(() => { meshes = false; Rebuild(); });
             Label(content, "Tap a button to assign that mesh to a part.", 190, 106, 436, 22, 13, Dim, TextAlignmentOptions.Right);
 
             var model = ModelRecolor.ModelInScene();

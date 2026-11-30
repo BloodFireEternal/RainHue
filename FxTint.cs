@@ -138,7 +138,7 @@ namespace RoR2CharacterHue
             if (!owned)
             {
                 // Impact/area effects have no owner. Count them as ours only right after our own skill fired.
-                if (projectile || !Plugin.RecolorUnowned.Value || Time.time - Plugin.LastSlotTime > 0.8f || Plugin.LastSlot < 0) return;
+                if (projectile || !Plugin.RecolorUnowned.Value || Time.time - Plugin.LastSlotTime > 1.6f || Plugin.LastSlot < 0) return;
                 body = Plugin.LocalBody();
             }
             if (body == null || !Plugin.IsLocalPlayerBody(body)) return;

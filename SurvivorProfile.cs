@@ -6,43 +6,70 @@ using System.Linq;
 namespace RoR2CharacterHue
 {
     /// <summary>
-    /// Saved vanity settings for one survivor.
-    /// Part hues are 0-359, or -1 for "off" (vanilla). Parts: Suit, Bubble, Lights, Guns.
-    /// Follow values per skill: 0 = off, 1-4 = follow Suit/Bubble/Lights/Guns, 5 = follow the Attack color.
+    /// Saved vanity settings for one survivor: part colors, attack colors (per skill and per attack layer),
+    /// item-effect colors, and manual mesh assignments. Everything is a TintEntry (hue + sat + brightness).
     /// </summary>
     internal class SurvivorProfile
     {
+        public static readonly string[] PartLabels = { "Suit", "Bubble", "Lights", "Weapons" };
+        public static readonly string[] SlotLabels = { "Primary skill", "Secondary skill", "Utility skill", "Special skill" };
+        public static readonly string[] SlotShort = { "PRIMARY", "SECONDARY", "UTILITY", "SPECIAL" };
+        public static readonly string[] LayerLabels = { "Muzzle", "Projectile", "Impact", "Area" };
+        private static readonly int[] PartDefaultHue = { 48, 200, 120, 0 };
+        private static readonly int[] DefaultFollow = { 4, 4, 1, 3 };
+
         public readonly string Display;
         public readonly string[] NamePrefixes;
-        public readonly ConfigEntry<int>[] PartHue = new ConfigEntry<int>[4];
-        public readonly ConfigEntry<int> AttackHue;
-        /// <summary>Manual part assignment per mesh name: "name=part;name=part" (0 suit, 1 bubble, 3 weapons, 9 keep vanilla).</summary>
+        private readonly ConfigFile cfg;
+        private readonly Dictionary<string, TintEntry> entries = new Dictionary<string, TintEntry>();
+
+        /// <summary>Per skill: 0 off, 1-4 follow Suit/Bubble/Lights/Weapons, 5 follow "All attacks".</summary>
+        public readonly ConfigEntry<int>[] Follow = new ConfigEntry<int>[4];
         public readonly ConfigEntry<string> Overrides;
-        private readonly Dictionary<string, int> ov = new Dictionary<string, int>();
-        private string ovParsedFrom = null;
         /// <summary>Which parts were found on the survivor's current model (filled in when a model is recolored).</summary>
         public readonly bool[] Present = { true, true, true, true };
-        public readonly ConfigEntry<int>[] Follow = new ConfigEntry<int>[4]; // Primary, Secondary, Utility, Special
 
-        private static readonly int[] DefaultFollow = { 4, 4, 1, 3 };
-        private static readonly string[] PartNames = { "Suit color", "Bubble color", "Lights color", "Guns color" };
-        private static readonly string[] SlotNames = { "Primary skill", "Secondary skill", "Utility skill", "Special skill" };
+        private readonly Dictionary<string, int> ov = new Dictionary<string, int>();
+        private string ovParsedFrom = null;
 
         public SurvivorProfile(ConfigFile cfg, string display, params string[] namePrefixes)
         {
-            Display = display;
-            NamePrefixes = namePrefixes;
-            var range = new AcceptableValueRange<int>(-1, 359);
+            this.cfg = cfg; Display = display; NamePrefixes = namePrefixes;
             for (int i = 0; i < 4; i++)
-                PartHue[i] = cfg.Bind(display, PartNames[i], -1, new ConfigDescription("Hue 0-359, -1 = vanilla", range));
-            Overrides = cfg.Bind(display, "Part overrides", "", "Manual mesh -> part assignments. Edit with the PARTS tab.");
-            AttackHue = cfg.Bind(display, "Attack color", -1, new ConfigDescription("Hue 0-359, -1 = off", range));
-            for (int i = 0; i < 4; i++)
-                Follow[i] = cfg.Bind(display, SlotNames[i] + " follows", DefaultFollow[i],
-                    new ConfigDescription("0 off, 1 suit, 2 bubble, 3 lights, 4 guns, 5 attack color",
-                        new AcceptableValueRange<int>(0, 5)));
+                Follow[i] = cfg.Bind(display, SlotLabels[i] + " follows", DefaultFollow[i],
+                    new ConfigDescription("0 off, 1 suit, 2 bubble, 3 lights, 4 weapons, 5 all attacks", new AcceptableValueRange<int>(0, 5)));
+            Overrides = cfg.Bind(display, "Part overrides", "", "Manual mesh -> part assignments. Edit with the MESHES view.");
         }
 
+        private TintEntry Entry(string id, string label, int defHue)
+        {
+            if (!entries.TryGetValue(id, out var e)) { e = new TintEntry(cfg, Display, label, defHue); entries[id] = e; }
+            return e;
+        }
+
+        public TintEntry Part(int i) => Entry("part" + i, PartLabels[i], PartDefaultHue[i]);
+        public TintEntry AllAttacks => Entry("all", "All attacks", 190);
+        public TintEntry Skill(int s) => Entry("skill" + s, SlotLabels[s], 30 + s * 80);
+        public TintEntry Layer(int s, int l) => Entry("layer" + s + "_" + l, SlotLabels[s] + " " + LayerLabels[l], 30 + s * 80);
+        public TintEntry Item(string itemName) => Entry("item_" + itemName, "Item " + itemName, 300);
+
+        public Tint[] PartTints() => new[] { Part(0).Value, Part(1).Value, Part(2).Value, Part(3).Value };
+
+        /// <summary>Color for an attack effect: layer's own color, else the skill's own color, else what the skill follows.</summary>
+        public Tint ResolveFx(int slot, int layer)
+        {
+            var l = Layer(slot, layer);
+            if (l.On) return l.Value;
+            var s = Skill(slot);
+            if (s.On) return s.Value;
+            int f = Follow[slot].Value;
+            if (f == 0) return Tint.Off;
+            if (f == 5) return AllAttacks.On ? AllAttacks.Value : Tint.Off;
+            var p = Part(f - 1);
+            return p.On ? p.Value : Tint.Off;
+        }
+
+        // ---- mesh overrides: "name=part;name=part" (0 suit, 1 bubble, 3 weapons, 9 keep vanilla)
         private void ParseOverrides()
         {
             if (ovParsedFrom == Overrides.Value) return;
@@ -75,23 +102,13 @@ namespace RoR2CharacterHue
             return false;
         }
 
-        public int[] PartHues() => new[] { PartHue[0].Value, PartHue[1].Value, PartHue[2].Value, PartHue[3].Value };
-
-        /// <summary>Hue to use for a skill's attack FX, or -1 for "leave vanilla".</summary>
-        public int FxHue(int slot)
-        {
-            int f = Follow[slot].Value;
-            if (f == 0) return -1;
-            if (f == 5) return AttackHue.Value;
-            return PartHue[f - 1].Value;
-        }
-
         public void Reset()
         {
-            foreach (var e in PartHue) e.Value = -1;
-            AttackHue.Value = -1;
-            Overrides.Value = "";
+            for (int i = 0; i < 4; i++) { Part(i); Skill(i); for (int l = 0; l < 4; l++) Layer(i, l); }
+            var _ = AllAttacks;
+            foreach (var e in entries.Values) e.Reset();
             for (int i = 0; i < 4; i++) Follow[i].Value = DefaultFollow[i];
+            Overrides.Value = "";
         }
     }
 }

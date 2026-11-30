@@ -13,10 +13,11 @@ namespace RoR2CharacterHue
     {
         public const string Guid = "com.kasai.ror2characterhue";
         public const string Name = "RoR2CharacterHue";
-        public const string Version = "0.5.0";
+        public const string Version = "0.6.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> DebugFx;
+        internal static ConfigEntry<bool> RecolorUnowned;
         internal static readonly List<SurvivorProfile> Profiles = new List<SurvivorProfile>();
 
         private void Awake()
@@ -24,6 +25,9 @@ namespace RoR2CharacterHue
             Log = Logger;
             DebugFx = Config.Bind("Debug", "Log FX names", true,
                 "Logs every effect/projectile spawned by your survivor so skill matching can be tuned.");
+
+            RecolorUnowned = Config.Bind("Effects", "Recolor impact/area effects", true,
+                "Impact and area effects have no owner; when on, they are recolored if they appear right after one of your skills.");
 
             // Every vanilla survivor. Prefixes cover the body, the lobby display and the model name.
             AddSurvivor("Commando", "Commando");
@@ -71,6 +75,12 @@ namespace RoR2CharacterHue
 
         internal static int LastSlot = -1;
         internal static float LastSlotTime = -100f;
+
+        internal static CharacterBody LocalBody()
+        {
+            var lu = LocalUserManager.GetFirstLocalUser();
+            return lu != null ? lu.cachedBody : null;
+        }
 
         internal static bool IsLocalPlayerBody(CharacterBody body)
         {

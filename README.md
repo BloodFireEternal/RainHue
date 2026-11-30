@@ -7,16 +7,15 @@
 4. Copy `bin/Release/netstandard2.1/RoR2CharacterHue.dll` to `<profile>/BepInEx/plugins/RoR2CharacterHue/`.
 
 ## Use
-On the character select screen, click **PALETTE** (bottom-left) to open **VANITY**.
+Open the palette from **character select** (PALETTE, bottom-left) or from the **pause menu during a run**.
 
-- **BODY tab**: four sliders: **SUIT**, **BUBBLE** (visor/glass), **LIGHTS** (all glowing parts), **GUNS**.
-  A slider sets that part to exactly the color shown. OFF keeps the original look.
-- **PRIMARY / SECONDARY / UTILITY / SPECIAL tabs**: pick what that skill's FX follow:
-  SUIT, BUBBLE, LIGHTS, GUNS, ATTACK (a separate attack color) or OFF.
+- **COLORS view**: pick anything in the list, then edit it below with **Hue / Saturation / Brightness**.
+  - PARTS: Suit, Bubble, Lights (glow), Weapons (guns, bows, arrows, blades).
+  - ATTACKS: ALL ATTACKS, or a skill (Primary/Secondary/Utility/Special). Selecting a skill opens its
+    layers: Muzzle, Projectile, Impact, Area. A layer overrides its skill; a skill overrides what it follows.
+  - ITEM EFFECTS: items you own that have a known effect (missiles, on-kill, etc.), each with its own color.
+  - CHANGED / NOT CHANGED switches the selected entry on or off.
+- **MESHES view**: assign any mesh to Suit / Bubble / Weapon / Keep vanilla.
 
-All 16 vanilla survivors are included. Settings: `BepInEx/config/com.kasai.ror2characterhue.cfg`.
-
-## Tuning
-Parts are detected from renderer, mesh and material names. The first time each survivor's model loads, the log
-(`BepInEx/LogOutput.log`) lists every renderer as `[Parts] ... -> Suit/Bubble/Guns`. Wrong ones can be fixed in
-`PartClassifier` (HueUtil.cs). Skill matching for FX is logged as `[FX] ...`.
+Settings: `BepInEx/config/com.kasai.ror2characterhue.cfg`. Logs (`BepInEx/LogOutput.log`) list each model's
+meshes (`[Parts]`) and every effect that was recolored or skipped (`[FX]`).

@@ -5,19 +5,19 @@ using UnityEngine;
 
 namespace RoR2CharacterHue
 {
-    /// <summary>Recolors every visual part of an effect/projectile to a single hue.</summary>
+    /// <summary>Recolors every visual part of an effect/projectile with a tint.</summary>
     internal static class FxTint
     {
-        public static void Apply(GameObject root, float hue)
+        public static void Apply(GameObject root, Tint t)
         {
-            if (root == null || hue < 0) return;
+            if (root == null || !t.On) return;
 
             foreach (var ps in root.GetComponentsInChildren<ParticleSystem>(true))
             {
                 var main = ps.main;
-                main.startColor = Re(main.startColor, hue);
+                main.startColor = Re(main.startColor, t);
                 var col = ps.colorOverLifetime;
-                if (col.enabled) col.color = Re(col.color, hue);
+                if (col.enabled) col.color = Re(col.color, t);
             }
 
             foreach (var r in root.GetComponentsInChildren<Renderer>(true))
@@ -27,55 +27,67 @@ namespace RoR2CharacterHue
                 for (int i = 0; i < mats.Length; i++)
                 {
                     if (mats[i] == null) continue;
-                    mats[i] = HueUtil.RecolorMaterial(mats[i], Mathf.RoundToInt(hue), Mathf.RoundToInt(hue), true);
+                    mats[i] = HueUtil.RecolorMaterial(mats[i], t, t, true);
                     changed = true;
                 }
                 if (changed) r.sharedMaterials = mats;
 
-                if (r is TrailRenderer tr) tr.colorGradient = Re(tr.colorGradient, hue);
-                if (r is LineRenderer lr) lr.colorGradient = Re(lr.colorGradient, hue);
+                if (r is TrailRenderer tr) tr.colorGradient = Re(tr.colorGradient, t);
+                if (r is LineRenderer lr) lr.colorGradient = Re(lr.colorGradient, t);
             }
 
             foreach (var l in root.GetComponentsInChildren<Light>(true))
-                l.color = HueUtil.SetHue(l.color, hue);
+                l.color = HueUtil.SetTint(l.color, t);
         }
 
-        private static Gradient Re(Gradient g, float hue)
+        private static Gradient Re(Gradient g, Tint t)
         {
             var o = new Gradient();
             var ck = g.colorKeys;
-            for (int i = 0; i < ck.Length; i++) ck[i].color = HueUtil.SetHue(ck[i].color, hue);
+            for (int i = 0; i < ck.Length; i++) ck[i].color = HueUtil.SetTint(ck[i].color, t);
             o.SetKeys(ck, g.alphaKeys);
             o.mode = g.mode;
             return o;
         }
 
-        private static ParticleSystem.MinMaxGradient Re(ParticleSystem.MinMaxGradient g, float hue)
+        private static ParticleSystem.MinMaxGradient Re(ParticleSystem.MinMaxGradient g, Tint t)
         {
             switch (g.mode)
             {
                 case ParticleSystemGradientMode.Color:
-                    return new ParticleSystem.MinMaxGradient(HueUtil.SetHue(g.color, hue));
+                    return new ParticleSystem.MinMaxGradient(HueUtil.SetTint(g.color, t));
                 case ParticleSystemGradientMode.TwoColors:
-                    return new ParticleSystem.MinMaxGradient(HueUtil.SetHue(g.colorMin, hue), HueUtil.SetHue(g.colorMax, hue));
+                    return new ParticleSystem.MinMaxGradient(HueUtil.SetTint(g.colorMin, t), HueUtil.SetTint(g.colorMax, t));
                 case ParticleSystemGradientMode.Gradient:
-                    return new ParticleSystem.MinMaxGradient(Re(g.gradient, hue));
+                    return new ParticleSystem.MinMaxGradient(Re(g.gradient, t));
                 case ParticleSystemGradientMode.TwoGradients:
-                    return new ParticleSystem.MinMaxGradient(Re(g.gradientMin, hue), Re(g.gradientMax, hue));
+                    return new ParticleSystem.MinMaxGradient(Re(g.gradientMin, t), Re(g.gradientMax, t));
                 default:
                     return g;
             }
         }
 
-        /// <summary>Which skill slot an effect belongs to, guessed from its prefab name. -1 = unknown.</summary>
+        /// <summary>Which skill slot an effect belongs to, guessed from its name. -1 = unknown.</summary>
         public static int GuessSlot(string rawName)
         {
-            string n = rawName.Replace("(Clone)", "").ToLowerInvariant();
-            if (n.Contains("fmj") || n.Contains("phaseround") || n.Contains("phase")) return 1;
+            string n = rawName.ToLowerInvariant();
+            if (n.Contains("fmj") || n.Contains("phase")) return 1;
             if (n.Contains("roll") || n.Contains("dash") || n.Contains("slide") || n.Contains("dive")) return 2;
-            if (n.Contains("barrage") || n.Contains("grenade") || n.Contains("suppress") || n.Contains("frag")) return 3;
+            if (n.Contains("barrage") || n.Contains("grenade") || n.Contains("suppress") || n.Contains("frag") || n.Contains("rain")) return 3;
             if (n.Contains("pistol") || n.Contains("default") || n.Contains("bullet") || n.Contains("tracer")) return 0;
             return -1;
+        }
+
+        /// <summary>Attack layer: 0 muzzle, 1 projectile, 2 impact, 3 area.</summary>
+        public static int GuessLayer(string rawName, bool isProjectile, bool attachedToBody)
+        {
+            if (isProjectile) return 1;
+            string n = rawName.ToLowerInvariant();
+            if (n.Contains("muzzle") || n.Contains("flash") || n.Contains("charge")) return 0;
+            if (n.Contains("impact") || n.Contains("hit") || n.Contains("explo") || n.Contains("blast") || n.Contains("burst") || n.Contains("spark") || n.Contains("splat")) return 2;
+            if (n.Contains("zone") || n.Contains("ward") || n.Contains("field") || n.Contains("ring") || n.Contains("pulse") || n.Contains("aura") || n.Contains("slam") || n.Contains("shockwave") || n.Contains("nova") || n.Contains("rain") || n.Contains("area")) return 3;
+            if (n.Contains("tracer") || n.Contains("trail") || n.Contains("beam") || n.Contains("laser") || n.Contains("bullet") || n.Contains("arrow") || n.Contains("ghost")) return 1;
+            return attachedToBody ? 0 : 2;
         }
     }
 
@@ -90,7 +102,7 @@ namespace RoR2CharacterHue
             var body = __instance.GetComponentInParent<CharacterBody>();
             if (body == null && __instance.effectData != null && __instance.effectData.rootObject != null)
                 body = __instance.effectData.rootObject.GetComponent<CharacterBody>();
-            Handle(body, __instance.gameObject);
+            Handle(body, __instance.gameObject, null, false);
         }
 
         [HarmonyPatch(typeof(ProjectileController), "Start")]
@@ -98,7 +110,10 @@ namespace RoR2CharacterHue
         private static void ProjectileStart(ProjectileController __instance)
         {
             var body = __instance.owner != null ? __instance.owner.GetComponent<CharacterBody>() : null;
-            Handle(body, __instance.gameObject);
+            GameObject ghost = null;
+            var f = AccessTools.Field(typeof(ProjectileController), "ghost");
+            if (f != null && f.GetValue(__instance) is Component c && c != null) ghost = c.gameObject;
+            Handle(body, __instance.gameObject, ghost, true);
         }
 
         [HarmonyPatch(typeof(CharacterBody), "OnSkillActivated")]
@@ -114,21 +129,48 @@ namespace RoR2CharacterHue
             Plugin.LastSlotTime = Time.time;
         }
 
-        private static void Handle(CharacterBody body, GameObject fx)
+        private static void Handle(CharacterBody body, GameObject fx, GameObject extra, bool projectile)
         {
+            string raw = fx.name.Replace("(Clone)", "");
+            bool recent = Time.time - Plugin.LastSlotTime < 1.5f && Plugin.LastSlot >= 0;
+            bool owned = body != null;
+
+            if (!owned)
+            {
+                // Impact/area effects have no owner. Count them as ours only right after our own skill fired.
+                if (projectile || !Plugin.RecolorUnowned.Value || Time.time - Plugin.LastSlotTime > 0.8f || Plugin.LastSlot < 0) return;
+                body = Plugin.LocalBody();
+            }
             if (body == null || !Plugin.IsLocalPlayerBody(body)) return;
             var profile = Plugin.FindProfile(body.name);
             if (profile == null) return;
 
-            // Best source: the skill the player just activated. Fallback: guess from the effect's name.
-            bool recent = Time.time - Plugin.LastSlotTime < 1.5f && Plugin.LastSlot >= 0;
-            int slot = recent ? Plugin.LastSlot : FxTint.GuessSlot(fx.name);
-            if (Plugin.DebugFx.Value)
-                Plugin.Log.LogInfo($"[FX] {fx.name.Replace("(Clone)", "")}  owner={body.name}  slot={(slot < 0 ? "unknown->0" : slot.ToString())}{(recent ? " (from skill)" : " (from name)")}");
-            if (slot < 0) slot = 0;
+            Tint tint = Tint.Off;
+            string src;
+            string item = ItemFx.Match(raw, body);
+            if (item != null)
+            {
+                var e = profile.Item(item);
+                if (e.On) tint = e.Value;
+                src = "item " + item;
+            }
+            else
+            {
+                int slot = recent ? Plugin.LastSlot : FxTint.GuessSlot(raw);
+                if (slot < 0) slot = 0;
+                int layer = FxTint.GuessLayer(raw, projectile, owned);
+                tint = profile.ResolveFx(slot, layer);
+                src = $"skill {slot} layer {layer}{(recent ? "" : " (name)")}{(owned ? "" : " (unowned)")}";
+            }
 
-            int hue = profile.FxHue(slot);
-            if (hue >= 0) FxTint.Apply(fx, hue);
+            if (Plugin.DebugFx.Value)
+                Plugin.Log.LogInfo($"[FX] {raw}  owner={body.name}  -> {src}  {(tint.On ? "hue " + tint.Hue : "vanilla")}");
+
+            if (tint.On)
+            {
+                FxTint.Apply(fx, tint);
+                if (extra != null) FxTint.Apply(extra, tint);
+            }
         }
     }
 }

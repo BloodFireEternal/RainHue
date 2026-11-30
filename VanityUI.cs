@@ -2,6 +2,7 @@ using BepInEx.Configuration;
 using RoR2;
 using RoR2.UI;
 using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -9,14 +10,15 @@ using UnityEngine.UI;
 namespace RoR2CharacterHue
 {
     /// <summary>
-    /// The PALETTE button (character select) and the VANITY panel, styled after Risk of Rain 2's UI:
-    /// dark translucent panels, thin pale-blue outlines, small caps labels.
-    /// Tabs: BODY (3 color sliders) and one per skill (what color it follows + Attack color).
+    /// The PALETTE button (character select + pause menu) and the VANITY panel, styled after Risk of Rain 2's UI.
+    /// Top: a list of everything that can be colored (parts, attacks and their layers, item effects).
+    /// Bottom: Hue / Saturation / Brightness editor for the selected entry, plus an enable switch.
+    /// MESHES view: manually assign any mesh to a part.
     /// </summary>
     internal class VanityUI : MonoBehaviour
     {
         // ---- RoR2-style palette ----
-        private static readonly Color PanelBg = new Color(0.04f, 0.055f, 0.08f, 0.93f);
+        private static readonly Color PanelBg = new Color(0.04f, 0.055f, 0.08f, 0.94f);
         private static readonly Color Outline = new Color(0.72f, 0.84f, 0.96f, 0.45f);
         private static readonly Color Accent = new Color(0.80f, 0.92f, 1.00f, 1f);
         private static readonly Color Dim = new Color(0.60f, 0.68f, 0.78f, 1f);
@@ -24,18 +26,26 @@ namespace RoR2CharacterHue
         private static readonly Color BtnSel = new Color(0.62f, 0.78f, 0.94f, 0.98f);
         private static readonly Color Ink = new Color(0.04f, 0.06f, 0.09f, 1f);
 
-        private static readonly string[] TabNames = { "BODY", "PARTS", "PRIMARY", "SECONDARY", "UTILITY", "SPECIAL" };
-        private static readonly string[] FollowNames = { "OFF", "SUIT", "BUBBLE", "LIGHTS", "WEAPONS", "ATTACK" };
+        private enum Kind { Part, All, Skill, Layer, Item }
+        private static readonly string[] FollowNames = { "OFF", "SUIT", "BUBBLE", "LIGHTS", "WEAPONS", "ALL" };
+        private static readonly string[] PartNames = { "SUIT", "BUBBLE", "LIGHTS", "WEAPON" };
 
         private Canvas canvas;
         private RectTransform paletteButton, panel, content;
+        private ScrollRect scroll;
         private bool open;
-        private int tab; // 0 = body, 1 = parts, 2..5 = skills
-        private int partsPage;
+        private int view;               // 0 = colors, 1 = meshes
+        private Kind selKind = Kind.Part;
+        private int selA, selB;
+        private string selItem;
         private SurvivorProfile profile;
         private TMP_FontAsset font;
-        private Sprite rainbow;
-        private float nextCheck;
+        private Sprite rainbow, greyRamp, darkRamp;
+        private float nextCheck, savedScroll = 1f;
+        private int partsPage;
+        private readonly List<Action> listRefreshers = new List<Action>();
+
+        // ------------------------------------------------------------------ lifecycle
 
         private void Awake()
         {
@@ -57,27 +67,26 @@ namespace RoR2CharacterHue
             if (Time.unscaledTime < nextCheck) return;
             nextCheck = Time.unscaledTime + 0.5f;
 
-            bool lobby = FindObjectOfType<CharacterSelectController>() != null;
             ModelRecolor.RefreshAll(false); // lobby previews, skin swaps AND the in-run body
-            if (!lobby && open) Close();
+
+            // The palette is reachable from character select and from the in-run pause menu.
+            bool menu = FindObjectOfType<CharacterSelectController>() != null
+                     || FindObjectOfType<PauseScreenController>() != null;
+            if (!menu && open) Close();
             if (open)
             {
                 var now = ModelRecolor.ProfileInScene();
-                if (now != null && now != profile) { profile = now; Rebuild(); }
+                if (now != null && now != profile) { profile = now; selKind = Kind.Part; selA = 0; Rebuild(); }
             }
-            paletteButton.gameObject.SetActive(lobby && !open);
+            paletteButton.gameObject.SetActive(menu && !open);
         }
-
-        // ------------------------------------------------------------------ open / close
 
         private void Open()
         {
             profile = ModelRecolor.ProfileInScene() ?? Plugin.Profiles[0];
-
             if (font == null)
                 foreach (var t in FindObjectsOfType<HGTextMeshProUGUI>())
                     if (t.font != null) { font = t.font; break; }
-
             if (panel == null) BuildPanel();
             open = true;
             panel.gameObject.SetActive(true);
@@ -103,7 +112,7 @@ namespace RoR2CharacterHue
             Frame(rt);
             AddButton(rt, BtnBg, Open);
             var stripe = NewRect("stripe", rt); Place(stripe, 0, 0, 5, 54); stripe.gameObject.AddComponent<Image>().color = Accent;
-            Label(rt, "PALETTE", 22, 0, 12, 160, 30, 24, Accent, TextAlignmentOptions.Left);
+            Label(rt, "PALETTE", 22, 0, 160, 30, 24, Accent, TextAlignmentOptions.Left, 12);
             paletteButton = rt;
         }
 
@@ -112,95 +121,306 @@ namespace RoR2CharacterHue
             panel = NewRect("VanityPanel", transform);
             panel.anchorMin = panel.anchorMax = new Vector2(1, 0.5f);
             panel.pivot = new Vector2(1, 0.5f);
-            panel.anchoredPosition = new Vector2(-40, 0);
-            panel.sizeDelta = new Vector2(580, 760);
+            panel.anchoredPosition = new Vector2(-30, 0);
+            panel.sizeDelta = new Vector2(660, 840);
             panel.gameObject.AddComponent<Image>().color = PanelBg;
             Frame(panel);
-
-            var stripe = NewRect("stripe", panel); Place(stripe, 0, 0, 6, 760); stripe.gameObject.AddComponent<Image>().color = Accent;
+            var stripe = NewRect("stripe", panel); Place(stripe, 0, 0, 6, 840); stripe.gameObject.AddComponent<Image>().color = Accent;
             content = NewRect("content", panel);
-            Place(content, 0, 0, 580, 760);
+            Place(content, 0, 0, 660, 840);
         }
 
         // ------------------------------------------------------------------ dynamic content
 
         private void Rebuild()
         {
+            if (scroll != null) savedScroll = scroll.verticalNormalizedPosition;
+            scroll = null;
+            listRefreshers.Clear();
             for (int i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
 
-            Label(content, "VANITY", 34, 34, 18, 400, 44, 36, Accent, TextAlignmentOptions.Left);
-            Label(content, profile.Display.ToUpperInvariant(), 34, 62, 18, 400, 24, 18, Dim, TextAlignmentOptions.Left);
-            Divider(content, 34, 98, 512);
+            Label(content, "VANITY", 34, 18, 300, 44, 36, Accent, TextAlignmentOptions.Left);
+            Label(content, profile.Display.ToUpperInvariant(), 34, 58, 300, 24, 18, Dim, TextAlignmentOptions.Left);
+            MakeButton(content, "COLORS", 360, 24, 124, 40, 16, view == 0).onClick.AddListener(() => { view = 0; Rebuild(); });
+            MakeButton(content, "MESHES", 492, 24, 124, 40, 16, view == 1).onClick.AddListener(() => { view = 1; Rebuild(); });
+            Divider(content, 34, 94, 592);
 
-            // tabs
-            for (int i = 0; i < TabNames.Length; i++)
-            {
-                int idx = i;
-                var b = MakeButton(content, TabNames[i], 34 + i * 86, 112, 82, 38, 13, tab == i);
-                b.onClick.AddListener(() => { tab = idx; Rebuild(); });
-            }
+            if (view == 0) BuildColorsView(); else BuildMeshesView();
 
-            if (tab == 0) BuildBodyTab(); else if (tab == 1) BuildPartsTab(); else BuildSkillTab(tab - 2);
-
-            // footer
-            Divider(content, 34, 676, 512);
-            MakeButton(content, "RESET", 34, 692, 150, 44, 18, false).onClick.AddListener(() =>
+            Divider(content, 34, 786, 592);
+            MakeButton(content, "RESET SURVIVOR", 34, 796, 190, 34, 15, false).onClick.AddListener(() =>
             {
                 profile.Reset(); Plugin.OnProfileChanged(); Rebuild();
             });
-            MakeButton(content, "CLOSE", 396, 692, 150, 44, 18, false).onClick.AddListener(Close);
+            MakeButton(content, "CLOSE", 476, 796, 150, 34, 16, false).onClick.AddListener(Close);
         }
 
-        private void BuildBodyTab()
+        // ---------------------------------------------------------------- colors view
+
+        private void BuildColorsView()
         {
-            Label(content, "PARTS", 34, 164, 18, 400, 24, 16, Dim, TextAlignmentOptions.Left);
-            HueRow("SUIT", "main body", profile.PartHue[0], 48, 190, profile.Present[0]);
-            HueRow("BUBBLE", "visor / glass", profile.PartHue[1], 200, 292, profile.Present[1]);
-            HueRow("LIGHTS", "glowing parts", profile.PartHue[2], 120, 394, profile.Present[2]);
-            HueRow("WEAPONS", "guns, bows, arrows, blades", profile.PartHue[3], 0, 496, profile.Present[3]);
-            Label(content, "A slider sets that part to exactly the color shown. OFF keeps the original look. Pick a survivor or skin in the lobby to edit it. Wrong part? Use the PARTS tab.",
-                34, 598, 18, 512, 44, 14, Dim, TextAlignmentOptions.TopLeft);
+            BuildList();
+            BuildEditor();
         }
 
-        private void BuildSkillTab(int slot)
+        private void BuildList()
         {
-            Label(content, TabNames[slot + 2] + " SKILL COLOR", 34, 170, 18, 400, 24, 16, Dim, TextAlignmentOptions.Left);
-            Label(content, "FOLLOWS", 34, 204, 18, 300, 24, 18, Accent, TextAlignmentOptions.Left);
-            for (int i = 0; i < FollowNames.Length; i++)
+            var sv = NewRect("scroll", content); Place(sv, 34, 104, 592, 330);
+            sv.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.03f);
+            var vp = NewRect("viewport", sv);
+            vp.anchorMin = Vector2.zero; vp.anchorMax = Vector2.one; vp.offsetMin = Vector2.zero; vp.offsetMax = Vector2.zero;
+            vp.gameObject.AddComponent<RectMask2D>();
+            var vpImg = vp.gameObject.AddComponent<Image>(); vpImg.color = new Color(0, 0, 0, 0.001f);
+
+            var list = NewRect("list", vp);
+            list.anchorMin = new Vector2(0, 1); list.anchorMax = new Vector2(1, 1); list.pivot = new Vector2(0.5f, 1);
+            list.anchoredPosition = Vector2.zero; list.sizeDelta = Vector2.zero;
+            var vlg = list.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.spacing = 5; vlg.padding = new RectOffset(4, 12, 4, 4);
+            vlg.childControlWidth = true; vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true; vlg.childForceExpandHeight = false;
+            list.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            scroll = sv.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = vp; scroll.content = list;
+            scroll.horizontal = false; scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 35f;
+
+            // PARTS
+            Header(list, "PARTS");
+            for (int i = 0; i < 4; i++)
             {
-                int val = i;
-                var b = MakeButton(content, FollowNames[i], 34 + i * 86, 236, 82, 42, 13, profile.Follow[slot].Value == i);
-                b.onClick.AddListener(() => { profile.Follow[slot].Value = val; Plugin.OnProfileChanged(); Rebuild(); });
+                int idx = i;
+                string note = profile.Present[i] ? "" : "   (not on this survivor)";
+                Row(list, PartNames[i] + note, false, Kind.Part, idx, 0, null, () => profile.Part(idx).Value);
             }
-            Label(content, "SUIT / BUBBLE / LIGHTS / WEAPONS = that part's color.  ATTACK = the separate attack color below.",
-                34, 288, 18, 512, 40, 14, Dim, TextAlignmentOptions.TopLeft);
 
-            Divider(content, 34, 340, 512);
-            HueRow("ATTACK COLOR", "recolors all FX that follow it", profile.AttackHue, 190, 356);
+            // ATTACKS
+            Header(list, "ATTACKS");
+            Row(list, "ALL ATTACKS", false, Kind.All, 0, 0, null, () => profile.AllAttacks.Value);
+            for (int s = 0; s < 4; s++)
+            {
+                int slot = s;
+                Row(list, SurvivorProfile.SlotShort[s], false, Kind.Skill, slot, 0, null, () => profile.Skill(slot).Value);
+                bool expanded = (selKind == Kind.Skill || selKind == Kind.Layer) && selA == slot;
+                if (!expanded) continue;
+                for (int l = 0; l < 4; l++)
+                {
+                    int layer = l;
+                    Row(list, SurvivorProfile.LayerLabels[l].ToUpperInvariant(), true, Kind.Layer, slot, layer, null,
+                        () => profile.Layer(slot, layer).Value);
+                }
+            }
+
+            // ITEMS
+            Header(list, "ITEM EFFECTS");
+            var owned = ItemFx.OwnedWithEffects(Plugin.LocalBody());
+            if (owned.Count == 0)
+            {
+                var hint = Header(list, "Items with effects show up here during a run (open the palette from the pause menu).");
+                hint.fontSize = 13;
+            }
+            foreach (var name in owned)
+            {
+                string n = name;
+                Row(list, ItemFx.DisplayName(n).ToUpperInvariant(), false, Kind.Item, 0, 0, n, () => profile.Item(n).Value);
+            }
+
+            Canvas.ForceUpdateCanvases();
+            scroll.verticalNormalizedPosition = Mathf.Clamp01(savedScroll);
         }
 
-        private static readonly string[] PartNames = { "SUIT", "BUBBLE", "LIGHTS", "WEAPON" };
-
-        private void BuildPartsTab()
+        private TMP_Text Header(RectTransform list, string text)
         {
-            Label(content, "MESHES", 34, 164, 18, 200, 24, 16, Dim, TextAlignmentOptions.Left);
-            Label(content, "Tap a button to assign that mesh to a part.", 190, 166, 18, 356, 22, 13, Dim, TextAlignmentOptions.Right);
+            var rt = NewRect("header", list);
+            rt.gameObject.AddComponent<LayoutElement>().preferredHeight = 26;
+            var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
+            if (font != null) t.font = font;
+            t.text = text; t.fontSize = 14; t.color = Dim; t.alignment = TextAlignmentOptions.BottomLeft;
+            t.raycastTarget = false; t.enableWordWrapping = false; t.overflowMode = TextOverflowModes.Ellipsis;
+            return t;
+        }
+
+        private void Row(RectTransform list, string text, bool indent, Kind kind, int a, int b, string item, Func<Tint> tint)
+        {
+            bool selected = selKind == kind && selA == a && (kind != Kind.Layer || selB == b) && (kind != Kind.Item || selItem == item);
+            var rt = NewRect("row", list);
+            rt.gameObject.AddComponent<LayoutElement>().preferredHeight = 38;
+            var img = rt.gameObject.AddComponent<Image>();
+            img.color = selected ? BtnSel : BtnBg;
+            var btn = rt.gameObject.AddComponent<Button>();
+            btn.targetGraphic = img;
+            var c = btn.colors;
+            c.normalColor = new Color(0.85f, 0.85f, 0.85f); c.highlightedColor = Color.white; c.pressedColor = new Color(0.65f, 0.65f, 0.65f);
+            btn.colors = c;
+
+            var lbl = NewRect("label", rt);
+            lbl.anchorMin = Vector2.zero; lbl.anchorMax = Vector2.one;
+            lbl.offsetMin = new Vector2(indent ? 36 : 14, 0); lbl.offsetMax = new Vector2(-50, 0);
+            var t = lbl.gameObject.AddComponent<TextMeshProUGUI>();
+            if (font != null) t.font = font;
+            t.text = text; t.fontSize = 17; t.color = selected ? Ink : Accent; t.alignment = TextAlignmentOptions.MidlineLeft;
+            t.raycastTarget = false; t.enableWordWrapping = false; t.overflowMode = TextOverflowModes.Ellipsis;
+
+            var sw = NewRect("swatch", rt);
+            sw.anchorMin = sw.anchorMax = new Vector2(1, 0.5f); sw.pivot = new Vector2(1, 0.5f);
+            sw.anchoredPosition = new Vector2(-14, 0); sw.sizeDelta = new Vector2(22, 22);
+            var swFrame = NewRect("f", sw); swFrame.anchorMin = Vector2.zero; swFrame.anchorMax = Vector2.one;
+            swFrame.offsetMin = new Vector2(-2, -2); swFrame.offsetMax = new Vector2(2, 2);
+            var ff = swFrame.gameObject.AddComponent<Image>(); ff.color = Outline; ff.raycastTarget = false;
+            var swImg = sw.gameObject.AddComponent<Image>(); swImg.raycastTarget = false;
+            Action refresh = () => swImg.color = SwatchColor(tint());
+            refresh();
+            listRefreshers.Add(refresh);
+
+            btn.onClick.AddListener(() =>
+            {
+                selKind = kind; selA = a; selB = b; selItem = item;
+                Rebuild();
+            });
+        }
+
+        private static Color SwatchColor(Tint t) => t.On
+            ? Color.HSVToRGB(Mathf.Clamp01(t.Hue / 360f), Mathf.Clamp01(0.85f * (1 + t.Sat / 100f)), Mathf.Clamp01(1f + t.Bright / 100f))
+            : new Color(0.22f, 0.25f, 0.29f, 1f);
+
+        private void RefreshList() { foreach (var r in listRefreshers) r(); }
+
+        private TintEntry SelectedEntry(out string title)
+        {
+            switch (selKind)
+            {
+                case Kind.Part: title = PartNames[selA]; return profile.Part(selA);
+                case Kind.All: title = "ALL ATTACKS"; return profile.AllAttacks;
+                case Kind.Skill: title = SurvivorProfile.SlotShort[selA]; return profile.Skill(selA);
+                case Kind.Layer: title = SurvivorProfile.SlotShort[selA] + "  •  " + SurvivorProfile.LayerLabels[selB].ToUpperInvariant(); return profile.Layer(selA, selB);
+                default: title = ItemFx.DisplayName(selItem ?? "").ToUpperInvariant(); return profile.Item(selItem ?? "none");
+            }
+        }
+
+        private void BuildEditor()
+        {
+            var e = SelectedEntry(out string title);
+            Divider(content, 34, 444, 592);
+            Label(content, title, 34, 454, 420, 30, 22, Accent, TextAlignmentOptions.Left);
+
+            var toggle = MakeButton(content, "OFF", 470, 452, 156, 34, 15, false);
+            var toggleBg = (Image)toggle.targetGraphic;
+            var toggleText = toggle.GetComponentInChildren<TMP_Text>();
+
+            Slider hueSlider = null;
+            Action refreshToggle = () =>
+            {
+                bool on = e.On;
+                toggleBg.color = on ? BtnSel : BtnBg;
+                if (toggleText != null) { toggleText.text = on ? "CHANGED" : "NOT CHANGED"; toggleText.color = on ? Ink : Accent; }
+            };
+            Action changed = () => { refreshToggle(); RefreshList(); Plugin.OnProfileChanged(); };
+
+            hueSlider = SliderRow("HUE", 496, e.Hue, 0, 359, e.DefaultHue, Rainbow(), v => v + "°", changed, () => e.On);
+            SliderRow("SATURATION", 566, e.Sat, -100, 100, 0, GreyRamp(), v => (v > 0 ? "+" : "") + v + "%", changed, () => e.On);
+            SliderRow("BRIGHTNESS", 636, e.Bright, -100, 100, 0, DarkRamp(), v => (v > 0 ? "+" : "") + v + "%", changed, () => e.On);
+            refreshToggle();
+
+            toggle.onClick.AddListener(() =>
+            {
+                if (e.On) e.Hue.Value = -1;
+                else e.Hue.Value = Mathf.RoundToInt(hueSlider.value);
+                changed();
+                if (hueSlider != null) { var hv = hueSlider.GetComponentInParent<RectTransform>(); }
+            });
+
+            // skill entries: what the attack follows when it has no color of its own
+            if (selKind == Kind.Skill)
+            {
+                Label(content, "WHEN NOT CHANGED, FOLLOW", 34, 704, 300, 22, 14, Dim, TextAlignmentOptions.Left);
+                for (int i = 0; i < FollowNames.Length; i++)
+                {
+                    int val = i, slot = selA;
+                    MakeButton(content, FollowNames[i], 34 + i * 99, 730, 94, 40, 13, profile.Follow[slot].Value == i)
+                        .onClick.AddListener(() => { profile.Follow[slot].Value = val; Plugin.OnProfileChanged(); Rebuild(); });
+                }
+            }
+            else if (selKind == Kind.Layer)
+                Label(content, "Overrides the skill's color for just this part of the attack.", 34, 710, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
+            else if (selKind == Kind.All)
+                Label(content, "Skills set to follow ALL use this color for their attacks.", 34, 710, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
+            else if (selKind == Kind.Item)
+                Label(content, "Colors this item's effects (missiles, on-kill, on-hit).", 34, 710, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
+            else
+                Label(content, "Change a slider to switch this part on. Wrong mesh? See MESHES.", 34, 710, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
+        }
+
+        /// <summary>A labelled slider row bound to a config entry. Dragging a hue slider that is OFF turns it on.</summary>
+        private Slider SliderRow(string label, float y, ConfigEntry<int> entry, int min, int max, int fallback,
+                                 Sprite track, Func<int, string> fmt, Action changed, Func<bool> active)
+        {
+            Label(content, label, 34, y, 240, 22, 16, Accent, TextAlignmentOptions.Left);
+            var valueText = Label(content, "", 380, y, 246, 22, 16, Accent, TextAlignmentOptions.Right);
+
+            var frame = NewRect("frame", content); Place(frame, 32, y + 26, 596, 30);
+            frame.gameObject.AddComponent<Image>().color = Outline;
+            var sr = NewRect("slider", content); Place(sr, 34, y + 28, 592, 26);
+            var trackImg = sr.gameObject.AddComponent<Image>();
+            trackImg.sprite = track;
+            var slider = sr.gameObject.AddComponent<Slider>();
+
+            var area = NewRect("area", sr);
+            area.anchorMin = Vector2.zero; area.anchorMax = Vector2.one;
+            area.offsetMin = new Vector2(5, 0); area.offsetMax = new Vector2(-5, 0);
+            var handle = NewRect("handle", area);
+            handle.anchorMin = new Vector2(0, 0); handle.anchorMax = new Vector2(0, 1);
+            handle.sizeDelta = new Vector2(10, 10);
+            var handleImg = handle.gameObject.AddComponent<Image>(); handleImg.color = Color.white;
+
+            slider.handleRect = handle; slider.targetGraphic = handleImg;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = min; slider.maxValue = max; slider.wholeNumbers = true;
+            bool isHue = min == 0 && max == 359;
+            slider.SetValueWithoutNotify(isHue && entry.Value < 0 ? fallback : entry.Value);
+
+            Action visuals = () =>
+            {
+                bool on = active();
+                int shown = Mathf.RoundToInt(slider.value);
+                valueText.text = isHue && !on ? "OFF" : fmt(shown);
+                valueText.color = on ? Accent : Dim;
+                trackImg.color = on || isHue ? (on ? Color.white : new Color(1, 1, 1, 0.4f)) : new Color(1, 1, 1, 0.4f);
+            };
+            visuals();
+
+            slider.onValueChanged.AddListener(v =>
+            {
+                if (isHue || active()) entry.Value = Mathf.RoundToInt(v); // sat/bright only matter once the part is on
+                else entry.Value = Mathf.RoundToInt(v);
+                changed();
+                visuals();
+            });
+            return slider;
+        }
+
+        // ---------------------------------------------------------------- meshes view
+
+        private void BuildMeshesView()
+        {
+            Label(content, "MESHES", 34, 104, 200, 24, 16, Dim, TextAlignmentOptions.Left);
+            Label(content, "Tap a button to assign that mesh to a part.", 190, 106, 436, 22, 13, Dim, TextAlignmentOptions.Right);
 
             var model = ModelRecolor.ModelInScene();
             var infos = model != null ? model.baseRendererInfos : null;
             if (infos == null || infos.Length == 0)
             {
-                Label(content, "No model found. Pick a survivor in the lobby.", 34, 210, 18, 512, 30, 16, Dim, TextAlignmentOptions.Left);
+                Label(content, "No model found. Pick a survivor in the lobby, or open this from the pause menu in a run.", 34, 150, 592, 60, 16, Dim, TextAlignmentOptions.TopLeft);
                 return;
             }
 
-            // one row per distinct mesh name
-            var seen = new System.Collections.Generic.HashSet<string>();
-            var rows = new System.Collections.Generic.List<CharacterModel.RendererInfo>();
+            var seen = new HashSet<string>();
+            var rows = new List<CharacterModel.RendererInfo>();
             foreach (var info in infos)
                 if (info.renderer != null && seen.Add(info.renderer.name)) rows.Add(info);
 
-            const int perPage = 6;
+            const int perPage = 8;
             int pages = Mathf.Max(1, (rows.Count + perPage - 1) / perPage);
             partsPage = Mathf.Clamp(partsPage, 0, pages - 1);
 
@@ -211,22 +431,20 @@ namespace RoR2CharacterHue
                 var info = rows[idx];
                 string name = info.renderer.name;
                 var mat = info.defaultMaterial;
-                float y = 196 + i * 74;
+                float y = 138 + i * 76;
 
                 int ov = profile.GetOverride(name);
                 var auto = PartClassifier.Classify(info.renderer, mat);
                 string state = ov == -2 ? "AUTO" : ov == 9 ? "KEEP" : PartNames[ov];
 
-                var frame = NewRect("rowbg", content); Place(frame, 34, y, 512, 64);
+                var frame = NewRect("rowbg", content); Place(frame, 34, y, 592, 68);
                 frame.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.04f);
-                Label(content, name, 46, y + 6, 18, 330, 26, 17, Accent, TextAlignmentOptions.Left);
-                Label(content, (mat != null ? mat.name : "-") + "  \u2022  auto: " + PartNames[(int)auto],
-                      46, y + 34, 18, 330, 22, 12, Dim, TextAlignmentOptions.Left);
+                Label(content, name, 46, y + 8, 400, 26, 17, Accent, TextAlignmentOptions.Left);
+                Label(content, (mat != null ? mat.name : "-") + "  •  auto: " + PartNames[(int)auto], 46, y + 38, 410, 22, 12, Dim, TextAlignmentOptions.Left);
 
-                var btn = MakeButton(content, state, 392, y + 11, 142, 42, 15, ov != -2);
+                var btn = MakeButton(content, state, 470, y + 12, 144, 44, 15, ov != -2);
                 btn.onClick.AddListener(() =>
                 {
-                    // AUTO -> SUIT -> BUBBLE -> WEAPON -> KEEP -> AUTO
                     int next = ov == -2 ? 0 : ov == 0 ? 1 : ov == 1 ? 3 : ov == 3 ? 9 : -2;
                     profile.SetOverride(name, next);
                     Plugin.OnProfileChanged();
@@ -236,79 +454,10 @@ namespace RoR2CharacterHue
 
             if (pages > 1)
             {
-                MakeButton(content, "<", 34, 630, 60, 36, 18, false).onClick.AddListener(() => { partsPage = (partsPage + pages - 1) % pages; Rebuild(); });
-                MakeButton(content, ">", 486, 630, 60, 36, 18, false).onClick.AddListener(() => { partsPage = (partsPage + 1) % pages; Rebuild(); });
-                Label(content, "PAGE " + (partsPage + 1) + " / " + pages, 100, 636, 18, 380, 26, 15, Dim, TextAlignmentOptions.Center);
+                MakeButton(content, "<", 34, 742, 60, 34, 18, false).onClick.AddListener(() => { partsPage = (partsPage + pages - 1) % pages; Rebuild(); });
+                MakeButton(content, ">", 566, 742, 60, 34, 18, false).onClick.AddListener(() => { partsPage = (partsPage + 1) % pages; Rebuild(); });
+                Label(content, "PAGE " + (partsPage + 1) + " / " + pages, 100, 746, 460, 26, 15, Dim, TextAlignmentOptions.Center);
             }
-        }
-
-        // One labelled hue slider + swatch + ON/OFF toggle. The toggle and slider stay in sync live.
-        private void HueRow(string title, string sub, ConfigEntry<int> entry, int defaultHue, float y, bool present = true)
-        {
-            Label(content, title, 34, y, 18, 210, 26, 20, Accent, TextAlignmentOptions.Left);
-            Label(content, present ? sub : "not on this survivor", 220, y + 4, 18, 200, 22, 13, Dim, TextAlignmentOptions.Right);
-            var valueText = Label(content, "", 424, y + 1, 18, 122, 26, 20, Accent, TextAlignmentOptions.Right);
-
-            var frame = NewRect("frame", content); Place(frame, 32, y + 34, 384, 30);
-            frame.gameObject.AddComponent<Image>().color = Outline;
-
-            var sr = NewRect("slider", content); Place(sr, 34, y + 36, 380, 26);
-            var track = sr.gameObject.AddComponent<Image>();
-            track.sprite = Rainbow();
-            var slider = sr.gameObject.AddComponent<Slider>();
-
-            var area = NewRect("area", sr);
-            area.anchorMin = Vector2.zero; area.anchorMax = Vector2.one;
-            area.offsetMin = new Vector2(5, 0); area.offsetMax = new Vector2(-5, 0);
-            var handle = NewRect("handle", area);
-            handle.anchorMin = new Vector2(0, 0); handle.anchorMax = new Vector2(0, 1);
-            handle.sizeDelta = new Vector2(10, 10);
-            var handleImg = handle.gameObject.AddComponent<Image>();
-            handleImg.color = Color.white;
-
-            slider.handleRect = handle;
-            slider.targetGraphic = handleImg;
-            slider.direction = Slider.Direction.LeftToRight;
-            slider.minValue = 0; slider.maxValue = 359; slider.wholeNumbers = true;
-            slider.SetValueWithoutNotify(entry.Value >= 0 ? entry.Value : defaultHue);
-
-            var swatch = NewRect("swatch", content); Place(swatch, 426, y + 34, 30, 30);
-            var swImg = swatch.gameObject.AddComponent<Image>();
-            var swFrame = NewRect("swf", swatch); swFrame.anchorMin = Vector2.zero; swFrame.anchorMax = Vector2.one;
-            swFrame.offsetMin = new Vector2(-2, -2); swFrame.offsetMax = new Vector2(2, 2);
-            swFrame.SetAsFirstSibling(); swFrame.gameObject.AddComponent<Image>().color = Outline;
-
-            var toggle = MakeButton(content, "OFF", 470, y + 34, 76, 30, 15, false);
-            var toggleBg = (Image)toggle.targetGraphic;
-            var toggleText = toggle.GetComponentInChildren<TMP_Text>();
-
-            // Single place that makes every visual match the saved value.
-            Action refresh = () =>
-            {
-                bool on = entry.Value >= 0;
-                valueText.text = on ? Mathf.RoundToInt(slider.value) + "\u00B0" : "OFF";
-                valueText.color = on ? Accent : Dim;
-                track.color = on ? Color.white : new Color(1, 1, 1, 0.35f);
-                swImg.color = on ? Color.HSVToRGB(Mathf.Clamp01(slider.value / 360f), 0.85f, 1f) : new Color(0.25f, 0.28f, 0.32f, 1f);
-                toggleBg.color = on ? BtnSel : BtnBg;
-                if (toggleText != null) { toggleText.text = on ? "ON" : "OFF"; toggleText.color = on ? Ink : Accent; }
-            };
-            refresh();
-
-            slider.onValueChanged.AddListener(v =>
-            {
-                entry.Value = Mathf.RoundToInt(v); // dragging switches the part ON
-                refresh();
-                Plugin.OnProfileChanged();
-            });
-
-            toggle.onClick.AddListener(() =>
-            {
-                if (entry.Value >= 0) entry.Value = -1;                       // ON -> OFF (vanilla)
-                else entry.Value = Mathf.RoundToInt(slider.value);            // OFF -> ON at the slider's color
-                refresh();
-                Plugin.OnProfileChanged();
-            });
         }
 
         // ------------------------------------------------------------------ UI helpers
@@ -322,6 +471,16 @@ namespace RoR2CharacterHue
             rainbow = Sprite.Create(t, new Rect(0, 0, 360, 1), new Vector2(0.5f, 0.5f));
             return rainbow;
         }
+
+        private static Sprite Ramp(Color a, Color b)
+        {
+            var t = new Texture2D(64, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int i = 0; i < 64; i++) t.SetPixel(i, 0, Color.Lerp(a, b, i / 63f));
+            t.Apply();
+            return Sprite.Create(t, new Rect(0, 0, 64, 1), new Vector2(0.5f, 0.5f));
+        }
+        private Sprite GreyRamp() => greyRamp != null ? greyRamp : (greyRamp = Ramp(new Color(0.45f, 0.45f, 0.45f), new Color(0.3f, 0.75f, 1f)));
+        private Sprite DarkRamp() => darkRamp != null ? darkRamp : (darkRamp = Ramp(new Color(0.05f, 0.05f, 0.06f), new Color(0.95f, 0.97f, 1f)));
 
         private static RectTransform NewRect(string name, Transform parent)
         {
@@ -340,22 +499,26 @@ namespace RoR2CharacterHue
 
         private static void Frame(RectTransform rt)
         {
-            // four 2px edges = thin pale outline
-            Edge(rt, "t", 0, 1, 0, 1, 0, 0, 0, -2, true);
-            Edge(rt, "b", 0, 0, 0, 0, 0, 0, 0, 2, true);
-            Edge(rt, "l", 0, 0, 0, 1, 0, 0, 2, 0, false);
-            Edge(rt, "r", 1, 0, 1, 1, 0, 0, 2, 0, false);
+            Edge(rt, "t", 0, 1, true);
+            Edge(rt, "b", 0, 0, true);
+            Edge(rt, "l", 0, 0, false);
+            Edge(rt, "r", 1, 0, false);
         }
 
-        private static void Edge(RectTransform parent, string n, float ax0, float ay0, float ax1, float ay1,
-                                 float ox, float oy, float w, float h, bool horizontal)
+        private static void Edge(RectTransform parent, string n, float ax, float ay, bool horizontal)
         {
             var e = NewRect("edge_" + n, parent);
-            e.anchorMin = new Vector2(ax0, ay0);
-            e.anchorMax = new Vector2(horizontal ? 1 : ax1, horizontal ? ay1 : 1);
-            e.offsetMin = Vector2.zero; e.offsetMax = Vector2.zero;
-            if (horizontal) { e.pivot = new Vector2(0.5f, ay0); e.sizeDelta = new Vector2(0, 2); }
-            else { e.pivot = new Vector2(ax0, 0.5f); e.sizeDelta = new Vector2(2, 0); }
+            if (horizontal)
+            {
+                e.anchorMin = new Vector2(0, ay); e.anchorMax = new Vector2(1, ay);
+                e.pivot = new Vector2(0.5f, ay); e.sizeDelta = new Vector2(0, 2);
+            }
+            else
+            {
+                e.anchorMin = new Vector2(ax, 0); e.anchorMax = new Vector2(ax, 1);
+                e.pivot = new Vector2(ax, 0.5f); e.sizeDelta = new Vector2(2, 0);
+            }
+            e.anchoredPosition = Vector2.zero;
             var img = e.gameObject.AddComponent<Image>();
             img.color = Outline; img.raycastTarget = false;
         }
@@ -366,11 +529,11 @@ namespace RoR2CharacterHue
             var img = d.gameObject.AddComponent<Image>(); img.color = Outline; img.raycastTarget = false;
         }
 
-        private TMP_Text Label(RectTransform parent, string text, float x, float y, float _, float w, float h,
-                               float size, Color color, TextAlignmentOptions align)
+        private TMP_Text Label(RectTransform parent, string text, float x, float y, float w, float h,
+                               float size, Color color, TextAlignmentOptions align, float padX = 0)
         {
             var rt = NewRect("label", parent);
-            Place(rt, x, y, w, h);
+            Place(rt, x + padX, y, w, h);
             var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
             if (font != null) t.font = font;
             t.text = text; t.fontSize = size; t.color = color; t.alignment = align;
@@ -385,15 +548,12 @@ namespace RoR2CharacterHue
             var b = rt.gameObject.AddComponent<Button>();
             b.targetGraphic = img;
             var c = b.colors;
-            c.normalColor = new Color(0.85f, 0.85f, 0.85f);
-            c.highlightedColor = Color.white;
-            c.pressedColor = new Color(0.65f, 0.65f, 0.65f);
+            c.normalColor = new Color(0.85f, 0.85f, 0.85f); c.highlightedColor = Color.white; c.pressedColor = new Color(0.65f, 0.65f, 0.65f);
             b.colors = c;
             b.onClick.AddListener(onClick);
         }
 
-        private Button MakeButton(RectTransform parent, string text, float x, float y, float w, float h,
-                                  float size, bool selected)
+        private Button MakeButton(RectTransform parent, string text, float x, float y, float w, float h, float size, bool selected)
         {
             var rt = NewRect("btn_" + text, parent);
             Place(rt, x, y, w, h);
@@ -402,12 +562,10 @@ namespace RoR2CharacterHue
             var b = rt.gameObject.AddComponent<Button>();
             b.targetGraphic = img;
             var c = b.colors;
-            c.normalColor = new Color(0.85f, 0.85f, 0.85f);
-            c.highlightedColor = Color.white;
-            c.pressedColor = new Color(0.65f, 0.65f, 0.65f);
+            c.normalColor = new Color(0.85f, 0.85f, 0.85f); c.highlightedColor = Color.white; c.pressedColor = new Color(0.65f, 0.65f, 0.65f);
             b.colors = c;
             Frame(rt);
-            Label(rt, text, 0, 0, 0, w, h, size, selected ? Ink : Accent, TextAlignmentOptions.Center);
+            Label(rt, text, 0, 0, w, h, size, selected ? Ink : Accent, TextAlignmentOptions.Center);
             return b;
         }
     }

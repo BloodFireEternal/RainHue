@@ -18,8 +18,9 @@ namespace RoR2CharacterHue
             var infos = model.baseRendererInfos;
             if (infos == null || infos.Length == 0) return;
 
-            int[] hues = profile.PartHues();
-            long key = ((hues[0] + 1L) * 361 + hues[1] + 1) * 361 * 361 + (hues[2] + 1) * 361 + hues[3] + 1;
+            Tint[] tints = profile.PartTints();
+            long key = 17;
+            unchecked { foreach (var t in tints) key = key * 1000003L + t.Key; }
 
             // Skin changes replace the renderer materials with the new skin's own. Detect that and
             // treat whatever we did NOT put there as the new original.
@@ -44,7 +45,7 @@ namespace RoR2CharacterHue
             bool dump = Dumped.Add(sig);
 
             bool hasBubble = false, hasGuns = false, hasGlow = false;
-            int glow = hues[(int)Part.Lights];
+            Tint glow = tints[(int)Part.Lights];
             for (int i = 0; i < infos.Length; i++)
             {
                 var info = infos[i];
@@ -63,7 +64,7 @@ namespace RoR2CharacterHue
                 if (HasGlow(orig[i])) hasGlow = true;
                 if (dump) Plugin.Log.LogInfo($"[Parts] {model.gameObject.name}: " + PartClassifier.Describe(info.renderer, orig[i], part));
 
-                int main = hues[(int)part];
+                Tint main = tints[(int)part];
                 bool fxMat = orig[i].shader != null && orig[i].shader.name.Contains("/FX/");
                 var mat = HueUtil.RecolorMaterial(orig[i], main, glow, fxMat);
                 info.defaultMaterial = mat;

@@ -49,14 +49,23 @@ namespace RoR2CharacterHue
             {
                 var info = infos[i];
                 if (orig[i] == null) continue;
-                var part = PartClassifier.Classify(info.renderer, orig[i]);
+                int forced = info.renderer != null ? profile.GetOverride(info.renderer.name) : -2;
+                if (forced == 9) // keep vanilla
+                {
+                    info.defaultMaterial = orig[i];
+                    if (info.renderer != null) info.renderer.sharedMaterial = orig[i];
+                    infos[i] = info; last[i] = orig[i];
+                    continue;
+                }
+                var part = forced >= 0 ? (Part)forced : PartClassifier.Classify(info.renderer, orig[i]);
                 if (part == Part.Bubble) hasBubble = true;
                 if (part == Part.Guns) hasGuns = true;
                 if (HasGlow(orig[i])) hasGlow = true;
                 if (dump) Plugin.Log.LogInfo($"[Parts] {model.gameObject.name}: " + PartClassifier.Describe(info.renderer, orig[i], part));
 
                 int main = hues[(int)part];
-                var mat = HueUtil.RecolorMaterial(orig[i], main, glow, false);
+                bool fxMat = orig[i].shader != null && orig[i].shader.name.Contains("/FX/");
+                var mat = HueUtil.RecolorMaterial(orig[i], main, glow, fxMat);
                 info.defaultMaterial = mat;
                 if (info.renderer != null) info.renderer.sharedMaterial = mat;
                 infos[i] = info; // RendererInfo is a struct
@@ -90,15 +99,22 @@ namespace RoR2CharacterHue
             }
         }
 
-        /// <summary>The profile of the survivor currently shown in the lobby, or null.</summary>
-        public static SurvivorProfile ProfileInScene()
+        /// <summary>The lobby/in-run model of the local survivor, or null.</summary>
+        public static CharacterModel ModelInScene()
         {
             foreach (var model in Object.FindObjectsOfType<CharacterModel>())
             {
                 var profile = Plugin.FindProfile(model.gameObject.name);
-                if (profile != null && (model.body == null || Plugin.IsLocalPlayerBody(model.body))) return profile;
+                if (profile != null && (model.body == null || Plugin.IsLocalPlayerBody(model.body))) return model;
             }
             return null;
+        }
+
+        /// <summary>The profile of the survivor currently shown in the lobby, or null.</summary>
+        public static SurvivorProfile ProfileInScene()
+        {
+            var m = ModelInScene();
+            return m != null ? Plugin.FindProfile(m.gameObject.name) : null;
         }
     }
 }

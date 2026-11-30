@@ -101,15 +101,30 @@ namespace RoR2CharacterHue
             Handle(body, __instance.gameObject);
         }
 
+        [HarmonyPatch(typeof(CharacterBody), "OnSkillActivated")]
+        [HarmonyPostfix]
+        private static void SkillActivated(CharacterBody __instance, GenericSkill skill)
+        {
+            if (!Plugin.IsLocalPlayerBody(__instance)) return;
+            var sl = __instance.skillLocator;
+            if (sl == null) return;
+            int slot = skill == sl.primary ? 0 : skill == sl.secondary ? 1 : skill == sl.utility ? 2 : skill == sl.special ? 3 : -1;
+            if (slot < 0) return;
+            Plugin.LastSlot = slot;
+            Plugin.LastSlotTime = Time.time;
+        }
+
         private static void Handle(CharacterBody body, GameObject fx)
         {
             if (body == null || !Plugin.IsLocalPlayerBody(body)) return;
             var profile = Plugin.FindProfile(body.name);
             if (profile == null) return;
 
-            int slot = FxTint.GuessSlot(fx.name);
+            // Best source: the skill the player just activated. Fallback: guess from the effect's name.
+            bool recent = Time.time - Plugin.LastSlotTime < 1.5f && Plugin.LastSlot >= 0;
+            int slot = recent ? Plugin.LastSlot : FxTint.GuessSlot(fx.name);
             if (Plugin.DebugFx.Value)
-                Plugin.Log.LogInfo($"[FX] {fx.name.Replace("(Clone)", "")}  owner={body.name}  slot={(slot < 0 ? "unknown->0" : slot.ToString())}");
+                Plugin.Log.LogInfo($"[FX] {fx.name.Replace("(Clone)", "")}  owner={body.name}  slot={(slot < 0 ? "unknown->0" : slot.ToString())}{(recent ? " (from skill)" : " (from name)")}");
             if (slot < 0) slot = 0;
 
             int hue = profile.FxHue(slot);

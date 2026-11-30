@@ -133,7 +133,11 @@ namespace RoR2CharacterHue
         {
             "gun", "weapon", "pistol", "blaster", "rifle", "cannon", "launcher", "bow", "staff", "sword",
             "knife", "knives", "blade", "gauntlet", "drill", "hammer", "shotgun", "revolver", "railgun",
-            "spear", "wand", "scepter", "handgun", "nailgun", "spatula", "cleaver", "claw"
+            "spear", "wand", "scepter", "handgun", "nailgun", "spatula", "cleaver", "claw",
+            "arrow", "quiver", "bolt", "dagger", "shuriken", "tomahawk", "chakram", "hook", "harpoon",
+            "kunai", "katana", "saber", "rapier", "mace", "flail", "whip", "grapple", "wrench", "ladle",
+            "sniper", "barrel", "muzzle", "scope", "magazine", "clip", "trigger", "sight", "string",
+            "projectile", "ammo", "grenade", "orb"
         };
 
         private static readonly Regex Split = new Regex(@"(?<=[a-z0-9])(?=[A-Z])|[^A-Za-z0-9]+", RegexOptions.Compiled);
@@ -158,7 +162,10 @@ namespace RoR2CharacterHue
                 if (Bubble.Contains(t) || Bubble.Contains(s)) return Part.Bubble;
                 if (Gun.Contains(t) || Gun.Contains(s)) gun = true;
             }
-            return gun ? Part.Guns : Part.Suit;
+            if (gun) return Part.Guns;
+            // Attack-effect renderers that live on the model (arrow quads, charge flashes) belong to the weapon.
+            if (m != null && m.shader != null && m.shader.name.Contains("/FX/")) return Part.Guns;
+            return Part.Suit;
         }
 
         public static string Describe(Renderer r, Material m, Part p)

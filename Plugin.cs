@@ -13,7 +13,7 @@ namespace RoR2CharacterHue
     {
         public const string Guid = "com.kasai.ror2characterhue";
         public const string Name = "RoR2CharacterHue";
-        public const string Version = "0.4.0";
+        public const string Version = "0.5.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> DebugFx;
@@ -69,8 +69,18 @@ namespace RoR2CharacterHue
             return null;
         }
 
+        internal static int LastSlot = -1;
+        internal static float LastSlotTime = -100f;
+
         internal static bool IsLocalPlayerBody(CharacterBody body)
         {
+            if (body == null) return false;
+            var master = body.master;
+            if (master != null && master.playerCharacterMasterController != null)
+            {
+                var nu = master.playerCharacterMasterController.networkUser;
+                if (nu != null && nu.isLocalPlayer) return true;
+            }
             foreach (var lu in LocalUserManager.readOnlyLocalUsersList)
                 if (lu.cachedBody == body) return true;
             return false;

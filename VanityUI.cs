@@ -24,13 +24,14 @@ namespace RoR2CharacterHue
         private static readonly Color BtnSel = new Color(0.62f, 0.78f, 0.94f, 0.98f);
         private static readonly Color Ink = new Color(0.04f, 0.06f, 0.09f, 1f);
 
-        private static readonly string[] TabNames = { "BODY", "PRIMARY", "SECONDARY", "UTILITY", "SPECIAL" };
-        private static readonly string[] FollowNames = { "OFF", "SUIT", "BUBBLE", "LIGHTS", "GUNS", "ATTACK" };
+        private static readonly string[] TabNames = { "BODY", "PARTS", "PRIMARY", "SECONDARY", "UTILITY", "SPECIAL" };
+        private static readonly string[] FollowNames = { "OFF", "SUIT", "BUBBLE", "LIGHTS", "WEAPONS", "ATTACK" };
 
         private Canvas canvas;
         private RectTransform paletteButton, panel, content;
         private bool open;
-        private int tab; // 0 = body, 1..4 = skills
+        private int tab; // 0 = body, 1 = parts, 2..5 = skills
+        private int partsPage;
         private SurvivorProfile profile;
         private TMP_FontAsset font;
         private Sprite rainbow;
@@ -57,7 +58,7 @@ namespace RoR2CharacterHue
             nextCheck = Time.unscaledTime + 0.5f;
 
             bool lobby = FindObjectOfType<CharacterSelectController>() != null;
-            if (lobby) ModelRecolor.RefreshAll(false); // new lobby models (survivor swaps) get recolored
+            ModelRecolor.RefreshAll(false); // lobby previews, skin swaps AND the in-run body
             if (!lobby && open) Close();
             if (open)
             {
@@ -135,11 +136,11 @@ namespace RoR2CharacterHue
             for (int i = 0; i < TabNames.Length; i++)
             {
                 int idx = i;
-                var b = MakeButton(content, TabNames[i], 34 + i * 103, 112, 98, 38, 15, tab == i);
+                var b = MakeButton(content, TabNames[i], 34 + i * 86, 112, 82, 38, 13, tab == i);
                 b.onClick.AddListener(() => { tab = idx; Rebuild(); });
             }
 
-            if (tab == 0) BuildBodyTab(); else BuildSkillTab(tab - 1);
+            if (tab == 0) BuildBodyTab(); else if (tab == 1) BuildPartsTab(); else BuildSkillTab(tab - 2);
 
             // footer
             Divider(content, 34, 676, 512);
@@ -156,14 +157,14 @@ namespace RoR2CharacterHue
             HueRow("SUIT", "main body", profile.PartHue[0], 48, 190, profile.Present[0]);
             HueRow("BUBBLE", "visor / glass", profile.PartHue[1], 200, 292, profile.Present[1]);
             HueRow("LIGHTS", "glowing parts", profile.PartHue[2], 120, 394, profile.Present[2]);
-            HueRow("GUNS", "weapons", profile.PartHue[3], 0, 496, profile.Present[3]);
-            Label(content, "A slider sets that part to exactly the color shown. OFF keeps the original look.",
+            HueRow("WEAPONS", "guns, bows, arrows, blades", profile.PartHue[3], 0, 496, profile.Present[3]);
+            Label(content, "A slider sets that part to exactly the color shown. OFF keeps the original look. Pick a survivor or skin in the lobby to edit it. Wrong part? Use the PARTS tab.",
                 34, 598, 18, 512, 44, 14, Dim, TextAlignmentOptions.TopLeft);
         }
 
         private void BuildSkillTab(int slot)
         {
-            Label(content, TabNames[slot + 1] + " SKILL COLOR", 34, 170, 18, 400, 24, 16, Dim, TextAlignmentOptions.Left);
+            Label(content, TabNames[slot + 2] + " SKILL COLOR", 34, 170, 18, 400, 24, 16, Dim, TextAlignmentOptions.Left);
             Label(content, "FOLLOWS", 34, 204, 18, 300, 24, 18, Accent, TextAlignmentOptions.Left);
             for (int i = 0; i < FollowNames.Length; i++)
             {
@@ -171,18 +172,82 @@ namespace RoR2CharacterHue
                 var b = MakeButton(content, FollowNames[i], 34 + i * 86, 236, 82, 42, 13, profile.Follow[slot].Value == i);
                 b.onClick.AddListener(() => { profile.Follow[slot].Value = val; Plugin.OnProfileChanged(); Rebuild(); });
             }
-            Label(content, "SUIT / BUBBLE / LIGHTS / GUNS = that part's color.  ATTACK = the separate attack color below.",
+            Label(content, "SUIT / BUBBLE / LIGHTS / WEAPONS = that part's color.  ATTACK = the separate attack color below.",
                 34, 288, 18, 512, 40, 14, Dim, TextAlignmentOptions.TopLeft);
 
             Divider(content, 34, 340, 512);
             HueRow("ATTACK COLOR", "recolors all FX that follow it", profile.AttackHue, 190, 356);
         }
 
+        private static readonly string[] PartNames = { "SUIT", "BUBBLE", "LIGHTS", "WEAPON" };
+
+        private void BuildPartsTab()
+        {
+            Label(content, "MESHES", 34, 164, 18, 200, 24, 16, Dim, TextAlignmentOptions.Left);
+            Label(content, "Tap a button to assign that mesh to a part.", 190, 166, 18, 356, 22, 13, Dim, TextAlignmentOptions.Right);
+
+            var model = ModelRecolor.ModelInScene();
+            var infos = model != null ? model.baseRendererInfos : null;
+            if (infos == null || infos.Length == 0)
+            {
+                Label(content, "No model found. Pick a survivor in the lobby.", 34, 210, 18, 512, 30, 16, Dim, TextAlignmentOptions.Left);
+                return;
+            }
+
+            // one row per distinct mesh name
+            var seen = new System.Collections.Generic.HashSet<string>();
+            var rows = new System.Collections.Generic.List<CharacterModel.RendererInfo>();
+            foreach (var info in infos)
+                if (info.renderer != null && seen.Add(info.renderer.name)) rows.Add(info);
+
+            const int perPage = 6;
+            int pages = Mathf.Max(1, (rows.Count + perPage - 1) / perPage);
+            partsPage = Mathf.Clamp(partsPage, 0, pages - 1);
+
+            for (int i = 0; i < perPage; i++)
+            {
+                int idx = partsPage * perPage + i;
+                if (idx >= rows.Count) break;
+                var info = rows[idx];
+                string name = info.renderer.name;
+                var mat = info.defaultMaterial;
+                float y = 196 + i * 74;
+
+                int ov = profile.GetOverride(name);
+                var auto = PartClassifier.Classify(info.renderer, mat);
+                string state = ov == -2 ? "AUTO" : ov == 9 ? "KEEP" : PartNames[ov];
+
+                var frame = NewRect("rowbg", content); Place(frame, 34, y, 512, 64);
+                frame.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.04f);
+                Label(content, name, 46, y + 6, 18, 330, 26, 17, Accent, TextAlignmentOptions.Left);
+                Label(content, (mat != null ? mat.name : "-") + "  \u2022  auto: " + PartNames[(int)auto],
+                      46, y + 34, 18, 330, 22, 12, Dim, TextAlignmentOptions.Left);
+
+                var btn = MakeButton(content, state, 392, y + 11, 142, 42, 15, ov != -2);
+                btn.onClick.AddListener(() =>
+                {
+                    // AUTO -> SUIT -> BUBBLE -> WEAPON -> KEEP -> AUTO
+                    int next = ov == -2 ? 0 : ov == 0 ? 1 : ov == 1 ? 3 : ov == 3 ? 9 : -2;
+                    profile.SetOverride(name, next);
+                    Plugin.OnProfileChanged();
+                    Rebuild();
+                });
+            }
+
+            if (pages > 1)
+            {
+                MakeButton(content, "<", 34, 630, 60, 36, 18, false).onClick.AddListener(() => { partsPage = (partsPage + pages - 1) % pages; Rebuild(); });
+                MakeButton(content, ">", 486, 630, 60, 36, 18, false).onClick.AddListener(() => { partsPage = (partsPage + 1) % pages; Rebuild(); });
+                Label(content, "PAGE " + (partsPage + 1) + " / " + pages, 100, 636, 18, 380, 26, 15, Dim, TextAlignmentOptions.Center);
+            }
+        }
+
         // One labelled hue slider + swatch + ON/OFF toggle. The toggle and slider stay in sync live.
         private void HueRow(string title, string sub, ConfigEntry<int> entry, int defaultHue, float y, bool present = true)
         {
-            Label(content, title, 34, y, 18, 300, 26, 20, Accent, TextAlignmentOptions.Left);
-            Label(content, present ? sub : "not on this survivor", 250, y + 3, 18, 296, 22, 14, Dim, TextAlignmentOptions.Right);
+            Label(content, title, 34, y, 18, 210, 26, 20, Accent, TextAlignmentOptions.Left);
+            Label(content, present ? sub : "not on this survivor", 220, y + 4, 18, 200, 22, 13, Dim, TextAlignmentOptions.Right);
+            var valueText = Label(content, "", 424, y + 1, 18, 122, 26, 20, Accent, TextAlignmentOptions.Right);
 
             var frame = NewRect("frame", content); Place(frame, 32, y + 34, 384, 30);
             frame.gameObject.AddComponent<Image>().color = Outline;
@@ -221,6 +286,8 @@ namespace RoR2CharacterHue
             Action refresh = () =>
             {
                 bool on = entry.Value >= 0;
+                valueText.text = on ? Mathf.RoundToInt(slider.value) + "\u00B0" : "OFF";
+                valueText.color = on ? Accent : Dim;
                 track.color = on ? Color.white : new Color(1, 1, 1, 0.35f);
                 swImg.color = on ? Color.HSVToRGB(Mathf.Clamp01(slider.value / 360f), 0.85f, 1f) : new Color(0.25f, 0.28f, 0.32f, 1f);
                 toggleBg.color = on ? BtnSel : BtnBg;

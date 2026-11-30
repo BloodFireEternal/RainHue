@@ -19,12 +19,15 @@ namespace RoR2EnemyHue
     {
         public const string Guid = "com.kasai.ror2enemyhue";
         public const string Name = "RoR2EnemyHue";
-        public const string Version = "0.2.0";
+        public const string Version = "0.3.0";
 
         internal static ManualLogSource Log;
         private ConfigEntry<bool> enabled, bosses, voidTeam, lunarTeam, log;
         private ConfigEntry<string> mode, exclude, stageMatch;
-        private ConfigEntry<bool> bossExact;
+        private ConfigEntry<bool> bossExact, lunarGroup, moonFlames;
+        private ConfigEntry<int> lunarHue;
+        private readonly HashSet<int> flameDone = new HashSet<int>();
+        private string flameScene; private float flameStart;
         private ConfigEntry<int> spread;
         private string loggedScene;
         private ConfigEntry<int> hueMin, hueMax, satJitter, brightJitter;
@@ -49,6 +52,10 @@ namespace RoR2EnemyHue
                     new AcceptableValueList<string>("Off", "Match", "Analogous", "Complement")));
             spread = Config.Bind("Stage", "Spread", 35, new ConfigDescription("Degrees of random hue variation around the stage color.", new AcceptableValueRange<int>(0, 180)));
             bossExact = Config.Bind("Stage", "Bosses use exact stage color", true, "Bosses and champions skip the spread and use the stage color (or its complement) exactly.");
+            lunarGroup = Config.Bind("Lunar", "Lunar group shares one hue", true,
+                "Lunar enemies, Perfected elites and Mithrix (all forms) share ONE hue for the whole run, ignoring stage match.");
+            lunarHue = Config.Bind("Lunar", "Lunar hue", -1, new ConfigDescription("-1 = random per run, otherwise 0-359.", new AcceptableValueRange<int>(-1, 359)));
+            moonFlames = Config.Bind("Lunar", "Recolor moon flames", true, "Moon stages' blue flames and fire props take the lunar group hue.");
             hueMin = Config.Bind("Look", "Hue min", 0, new ConfigDescription("Lowest hue (0-359).", new AcceptableValueRange<int>(0, 359)));
             hueMax = Config.Bind("Look", "Hue max", 359, new ConfigDescription("Highest hue (0-359).", new AcceptableValueRange<int>(0, 359)));
             satJitter = Config.Bind("Look", "Saturation variation", 15, new ConfigDescription("Random +/- saturation change in percent.", new AcceptableValueRange<int>(0, 60)));
@@ -68,12 +75,13 @@ namespace RoR2EnemyHue
 
         private void Update()
         {
+            try { Tick(); } catch { }
             for (int i = pending.Count - 1; i >= 0; i--)
             {
                 var (body, tries) = pending[i];
                 bool finished = true;
-                try { finished = TryApply(body); } catch (Exception e) { Log.LogWarning(e.Message); }
-                if (finished || tries >= 15) pending.RemoveAt(i);
+                try { finished = TryApply(body, tries); } catch (Exception e) { Log.LogWarning(e.Message); }
+                if (finished || tries >= 20) pending.RemoveAt(i);
                 else pending[i] = (body, tries + 1);
             }
         }
@@ -93,9 +101,10 @@ namespace RoR2EnemyHue
         }
 
         /// <summary>Returns true when finished (applied or not applicable), false to retry next frame.</summary>
-        private bool TryApply(CharacterBody body)
+        private bool TryApply(CharacterBody body, int tries)
         {
             if (body == null) return true;
+            if (tries < 3) return false; // let elite buffs and the model settle first
             if (!IsEnemy(body)) return true;
             if (!bosses.Value && (body.isBoss || body.isChampion)) return true;
 
@@ -109,7 +118,7 @@ namespace RoR2EnemyHue
             if (done.TryGetValue(model, out _)) return true;
             done.Add(model, null);
 
-            var tint = Pick(bodyName, body.isBoss || body.isChampion);
+            var tint = IsLunar(body, bodyName) && lunarGroup.Value ? LunarTint() : Pick(bodyName, body.isBoss || body.isChampion);
             var infos = model.baseRendererInfos;
             for (int i = 0; i < infos.Length; i++)
             {
@@ -124,6 +133,69 @@ namespace RoR2EnemyHue
             }
             if (log.Value) Log.LogInfo("[Enemy] " + bodyName + " -> hue " + tint.Hue + " sat " + tint.Sat + " bright " + tint.Bright);
             return true;
+        }
+
+        private bool IsLunar(CharacterBody body, string bodyName)
+        {
+            if (body.teamComponent != null && body.teamComponent.teamIndex == TeamIndex.Lunar) return true;
+            if (bodyName.StartsWith("Lunar", StringComparison.OrdinalIgnoreCase) || bodyName.StartsWith("Brother", StringComparison.OrdinalIgnoreCase)) return true;
+            var idx = BuffCatalog.FindBuffIndex("AffixLunar");
+            return idx != BuffIndex.None && body.HasBuff(idx);
+        }
+
+        private Tint LunarTint()
+        {
+            int h = lunarHue.Value;
+            if (h < 0)
+            {
+                string seed = Run.instance != null ? Run.instance.seed.ToString() : "0";
+                var r = new System.Random(Fnv(seed + "|lunar-group"));
+                int lo = Math.Min(hueMin.Value, hueMax.Value), hi = Math.Max(hueMin.Value, hueMax.Value);
+                h = r.Next(lo, hi + 1);
+            }
+            return new Tint(h, 0, 0);
+        }
+
+        private void Tick()
+        {
+            if (!moonFlames.Value || !lunarGroup.Value) return;
+            string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name ?? "";
+            if (scene != flameScene) { flameScene = scene; flameDone.Clear(); flameStart = Time.time; nextFlame = Time.time + 2f; }
+            if (!scene.ToLowerInvariant().Contains("moon")) return;
+            if (Time.time < nextFlame || Time.time - flameStart > 90f) return;
+            nextFlame = Time.time + 4f; // props and flames keep spawning for a while, rescan a few times
+            var tint = LunarTint();
+            int n = 0;
+            foreach (var ps in UnityEngine.Object.FindObjectsOfType<ParticleSystem>())
+            {
+                if (ps == null || flameDone.Contains(ps.GetInstanceID())) continue;
+                if (ps.GetComponentInParent<CharacterBody>() != null) continue;
+                if (!LooksLikeFlame(ps)) continue;
+                flameDone.Add(ps.GetInstanceID());
+                FxTint.Apply(ps.gameObject, tint);
+                n++;
+            }
+            if (n > 0 && log.Value) Log.LogInfo("[Moon] recolored " + n + " flame systems to hue " + tint.Hue);
+        }
+        private float nextFlame;
+
+        /// <summary>Blue-ish particle effect in the world (not on a character).</summary>
+        private static bool LooksLikeFlame(ParticleSystem ps)
+        {
+            string n = ps.name.ToLowerInvariant();
+            bool named = n.Contains("flame") || n.Contains("fire") || n.Contains("brazier") || n.Contains("torch") || n.Contains("lunar") || n.Contains("blue");
+            Color c = ps.main.startColor.colorMax;
+            Color.RGBToHSV(c, out float h, out float s, out float v);
+            bool blue = s > 0.2f && v > 0.15f && h > 0.45f && h < 0.78f;
+            if (!blue)
+            {
+                var r = ps.GetComponent<ParticleSystemRenderer>();
+                var m = r != null ? r.sharedMaterial : null;
+                if (m != null)
+                    foreach (var p in new[] { "_TintColor", "_Color" })
+                        if (m.HasProperty(p)) { Color.RGBToHSV(m.GetColor(p), out h, out s, out v); blue = s > 0.2f && v > 0.15f && h > 0.45f && h < 0.78f; break; }
+            }
+            return blue || (named && s > 0.15f);
         }
 
         private Tint Pick(string bodyName, bool boss)
@@ -162,6 +234,7 @@ namespace RoR2EnemyHue
             var cands = new List<Color>();
             try
             {
+                AddRampFog(cands);
                 if (RenderSettings.fog) cands.Add(RenderSettings.fogColor);
                 var sun = RenderSettings.sun;
                 if (sun != null) cands.Add(sun.color);
@@ -186,6 +259,29 @@ namespace RoR2EnemyHue
             string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
             if (loggedScene != scene) { loggedScene = scene; if (log.Value) Log.LogInfo("[Stage] " + scene + " color hue " + (hue.HasValue ? Mathf.RoundToInt(hue.Value).ToString() : "none")); }
             return hue;
+        }
+
+        /// <summary>Reads RoR2's ramp fog colors from the scene's post-processing volumes (what Stage Aesthetic edits), by reflection.</summary>
+        private static void AddRampFog(List<Color> cands)
+        {
+            foreach (var mb in UnityEngine.Object.FindObjectsOfType<MonoBehaviour>())
+            {
+                if (mb == null || mb.GetType().Name != "PostProcessVolume") continue;
+                var t = mb.GetType();
+                object profile = t.GetProperty("sharedProfile")?.GetValue(mb, null) ?? t.GetProperty("profile")?.GetValue(mb, null);
+                var settings = profile?.GetType().GetField("settings")?.GetValue(profile) as System.Collections.IEnumerable;
+                if (settings == null) continue;
+                foreach (var st in settings)
+                {
+                    if (st == null || st.GetType().Name != "RampFog") continue;
+                    foreach (var f in new[] { "fogColorStart", "fogColorMid", "fogColorEnd" })
+                    {
+                        var param = st.GetType().GetField(f)?.GetValue(st);
+                        var val = param?.GetType().GetField("value")?.GetValue(param);
+                        if (val is Color col) cands.Insert(0, col);
+                    }
+                }
+            }
         }
 
         private static int Fnv(string s)

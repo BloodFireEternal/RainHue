@@ -13,7 +13,7 @@ namespace RoR2CharacterHue
     {
         public const string Guid = "com.kasai.ror2characterhue";
         public const string Name = "RoR2CharacterHue";
-        public const string Version = "0.2.0";
+        public const string Version = "0.3.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> DebugFx;
@@ -25,9 +25,23 @@ namespace RoR2CharacterHue
             DebugFx = Config.Bind("Debug", "Log FX names", true,
                 "Logs every effect/projectile spawned by your survivor so skill matching can be tuned.");
 
-            // Add survivors here as they get supported (display name, object-name prefixes).
-            Profiles.Add(new SurvivorProfile(Config, "Commando",
-                new[] { "CommandoBody", "CommandoDisplay", "mdlCommando" }));
+            // Every vanilla survivor. Prefixes cover the body, the lobby display and the model name.
+            AddSurvivor("Commando", "Commando");
+            AddSurvivor("Huntress", "Huntress");
+            AddSurvivor("Bandit", "Bandit2");
+            AddSurvivor("MUL-T", "Toolbot");
+            AddSurvivor("Engineer", "Engi");
+            AddSurvivor("Artificer", "Mage");
+            AddSurvivor("Mercenary", "Merc");
+            AddSurvivor("REX", "Treebot");
+            AddSurvivor("Loader", "Loader");
+            AddSurvivor("Acrid", "Croco");
+            AddSurvivor("Captain", "Captain");
+            AddSurvivor("Railgunner", "Railgunner");
+            AddSurvivor("Void Fiend", "VoidSurvivor");
+            AddSurvivor("Seeker", "Seeker");
+            AddSurvivor("Chef", "Chef");
+            AddSurvivor("False Son", "FalseSon");
 
             CharacterBody.onBodyStartGlobal += OnBodyStart;
             new Harmony(Guid).PatchAll(typeof(FxPatches));
@@ -40,6 +54,9 @@ namespace RoR2CharacterHue
         }
 
         private void OnDestroy() => CharacterBody.onBodyStartGlobal -= OnBodyStart;
+
+        private void AddSurvivor(string display, string id) =>
+            Profiles.Add(new SurvivorProfile(Config, display, id + "Body", id + "Display", "mdl" + id));
 
         internal static SurvivorProfile FindProfile(string objectName)
         {

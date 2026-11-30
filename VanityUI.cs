@@ -25,7 +25,7 @@ namespace RoR2CharacterHue
         private static readonly Color Ink = new Color(0.04f, 0.06f, 0.09f, 1f);
 
         private static readonly string[] TabNames = { "BODY", "PRIMARY", "SECONDARY", "UTILITY", "SPECIAL" };
-        private static readonly string[] FollowNames = { "OFF", "COLOR 1", "COLOR 2", "COLOR 3", "ATTACK" };
+        private static readonly string[] FollowNames = { "OFF", "SUIT", "BUBBLE", "LIGHTS", "GUNS", "ATTACK" };
 
         private Canvas canvas;
         private RectTransform paletteButton, panel, content;
@@ -153,12 +153,13 @@ namespace RoR2CharacterHue
 
         private void BuildBodyTab()
         {
-            Label(content, "SUIT & PARTS", 34, 170, 18, 400, 24, 16, Dim, TextAlignmentOptions.Left);
-            HueRow("PRIMARY COLOR", "suit", profile.RegionHue[0], 48, 200);
-            HueRow("SECONDARY COLOR", "extra parts", profile.RegionHue[1], 215, 310);
-            HueRow("TERTIARY COLOR", "edges & marks", profile.RegionHue[2], 300, 420);
-            Label(content, "Each slider replaces that region's hue with exactly the color shown.\nOFF keeps the original look.",
-                34, 540, 18, 512, 60, 15, Dim, TextAlignmentOptions.TopLeft);
+            Label(content, "PARTS", 34, 164, 18, 400, 24, 16, Dim, TextAlignmentOptions.Left);
+            HueRow("SUIT", "main body", profile.PartHue[0], 48, 190);
+            HueRow("BUBBLE", "visor / glass", profile.PartHue[1], 200, 292);
+            HueRow("LIGHTS", "glowing parts", profile.PartHue[2], 120, 394);
+            HueRow("GUNS", "weapons", profile.PartHue[3], 0, 496);
+            Label(content, "A slider sets that part to exactly the color shown. OFF keeps the original look.",
+                34, 598, 18, 512, 44, 14, Dim, TextAlignmentOptions.TopLeft);
         }
 
         private void BuildSkillTab(int slot)
@@ -168,10 +169,10 @@ namespace RoR2CharacterHue
             for (int i = 0; i < FollowNames.Length; i++)
             {
                 int val = i;
-                var b = MakeButton(content, FollowNames[i], 34 + i * 103, 236, 98, 42, 14, profile.Follow[slot].Value == i);
+                var b = MakeButton(content, FollowNames[i], 34 + i * 86, 236, 82, 42, 13, profile.Follow[slot].Value == i);
                 b.onClick.AddListener(() => { profile.Follow[slot].Value = val; Plugin.OnProfileChanged(); Rebuild(); });
             }
-            Label(content, "COLOR 1/2/3 = your body colors.  ATTACK = the separate attack color below.",
+            Label(content, "SUIT / BUBBLE / LIGHTS / GUNS = that part's color.  ATTACK = the separate attack color below.",
                 34, 288, 18, 512, 40, 14, Dim, TextAlignmentOptions.TopLeft);
 
             Divider(content, 34, 340, 512);

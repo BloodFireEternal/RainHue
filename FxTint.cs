@@ -27,7 +27,7 @@ namespace RoR2CharacterHue
                 for (int i = 0; i < mats.Length; i++)
                 {
                     if (mats[i] == null) continue;
-                    mats[i] = HueUtil.RecolorMaterialSingle(mats[i], hue);
+                    mats[i] = HueUtil.RecolorMaterial(mats[i], Mathf.RoundToInt(hue), Mathf.RoundToInt(hue), true);
                     changed = true;
                 }
                 if (changed) r.sharedMaterials = mats;

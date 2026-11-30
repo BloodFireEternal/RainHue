@@ -174,3 +174,56 @@ namespace RoR2CharacterHue
         }
     }
 }
+
+namespace RoR2CharacterHue
+{
+    /// <summary>Recolors the HUD skill icons to match the attack color of their skill.</summary>
+    [HarmonyLib.HarmonyPatch]
+    internal static class IconPatches
+    {
+        private static readonly System.Collections.Generic.Dictionary<UnityEngine.UI.Image, UnityEngine.Sprite> Orig =
+            new System.Collections.Generic.Dictionary<UnityEngine.UI.Image, UnityEngine.Sprite>();
+        private static readonly System.Collections.Generic.HashSet<UnityEngine.Sprite> Made = new System.Collections.Generic.HashSet<UnityEngine.Sprite>();
+        private static readonly System.Collections.Generic.Dictionary<(int, long), UnityEngine.Sprite> Cache =
+            new System.Collections.Generic.Dictionary<(int, long), UnityEngine.Sprite>();
+
+        [HarmonyLib.HarmonyPostfix]
+        [HarmonyLib.HarmonyPatch(typeof(RoR2.UI.SkillIcon), "Update")]
+        private static void IconUpdate(RoR2.UI.SkillIcon __instance)
+        {
+            try
+            {
+                var img = __instance.iconImage;
+                if (img == null) return;
+                var cur = img.sprite;
+                if (cur != null && Made.Contains(cur)) Orig.TryGetValue(img, out cur); else Orig[img] = cur;
+                if (cur == null) return;
+
+                var body = Plugin.LocalBody();
+                var profile = body != null ? Plugin.FindProfile(body.name) : null;
+                var loc = body != null ? body.skillLocator : null;
+                int slot = -1;
+                if (loc != null && __instance.targetSkill != null)
+                {
+                    if (loc.primary == __instance.targetSkill) slot = 0;
+                    else if (loc.secondary == __instance.targetSkill) slot = 1;
+                    else if (loc.utility == __instance.targetSkill) slot = 2;
+                    else if (loc.special == __instance.targetSkill) slot = 3;
+                }
+                var tint = profile != null && slot >= 0 ? profile.ResolveFx(slot, 1) : Tint.Off;
+                if (!tint.On) { if (img.sprite != cur) img.sprite = cur; return; }
+
+                var key = (cur.GetInstanceID(), tint.Key);
+                if (!Cache.TryGetValue(key, out var made) || made == null)
+                {
+                    var tex = HueUtil.RecolorTexture(cur.texture, tint, false);
+                    if (tex == null || tex == cur.texture) return;
+                    made = UnityEngine.Sprite.Create(tex, cur.textureRect, new UnityEngine.Vector2(0.5f, 0.5f), cur.pixelsPerUnit);
+                    Cache[key] = made; Made.Add(made);
+                }
+                if (img.sprite != made) img.sprite = made;
+            }
+            catch { }
+        }
+    }
+}

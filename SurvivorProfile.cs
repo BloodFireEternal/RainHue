@@ -102,6 +102,42 @@ namespace RoR2CharacterHue
             return false;
         }
 
+        /// <summary>Everything about this survivor's look as text lines: "id=hue,sat,bright", "follow0=n", "meshes=...".</summary>
+        public string Export()
+        {
+            for (int i = 0; i < 4; i++) { Part(i); Skill(i); for (int l = 0; l < 4; l++) Layer(i, l); }
+            var _ = AllAttacks;
+            var sb = new System.Text.StringBuilder();
+            foreach (var kv in entries)
+                sb.AppendLine(kv.Key + "=" + kv.Value.Hue.Value + "," + kv.Value.Sat.Value + "," + kv.Value.Bright.Value);
+            for (int i = 0; i < 4; i++) sb.AppendLine("follow" + i + "=" + Follow[i].Value);
+            sb.AppendLine("meshes=" + Overrides.Value);
+            return sb.ToString();
+        }
+
+        public void Import(string text)
+        {
+            Reset();
+            foreach (var raw in (text ?? "").Split('\n'))
+            {
+                var line = raw.Trim();
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                string key = line.Substring(0, eq), val = line.Substring(eq + 1);
+                if (key == "meshes") { Overrides.Value = val; continue; }
+                if (key.StartsWith("follow") && int.TryParse(key.Substring(6), out int fi) && fi >= 0 && fi < 4 && int.TryParse(val, out int fv))
+                { Follow[fi].Value = Math.Max(0, Math.Min(5, fv)); continue; }
+                var parts = val.Split(',');
+                if (parts.Length != 3 || !int.TryParse(parts[0], out int h) || !int.TryParse(parts[1], out int s) || !int.TryParse(parts[2], out int b)) continue;
+                TintEntry e = null;
+                if (key.StartsWith("item_")) e = Item(key.Substring(5));
+                else if (!entries.TryGetValue(key, out e)) continue;
+                e.Hue.Value = Math.Max(-1, Math.Min(359, h));
+                e.Sat.Value = Math.Max(-100, Math.Min(100, s));
+                e.Bright.Value = Math.Max(-100, Math.Min(100, b));
+            }
+        }
+
         public void Reset()
         {
             for (int i = 0; i < 4; i++) { Part(i); Skill(i); for (int l = 0; l < 4; l++) Layer(i, l); }

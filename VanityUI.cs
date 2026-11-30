@@ -35,6 +35,7 @@ namespace RoR2CharacterHue
         private TMP_Text paletteLabel, hoverLabel;
         private bool meshes;
         private ScrollRect scroll;
+        private float nextCheck;
         private bool open;
         private int view;               // 0 = colors, 1 = meshes
         private Kind selKind = Kind.Part;
@@ -158,11 +159,63 @@ namespace RoR2CharacterHue
             if (view == 0 && meshes) BuildMeshesView(); else BuildColorsView();
 
             Divider(content, 34, 786, 592);
-            MakeButton(content, "RESET SURVIVOR", 34, 796, 190, 34, 15, false).onClick.AddListener(() =>
+            MakeButton(content, "RESET", 34, 796, 100, 34, 15, false).onClick.AddListener(() =>
             {
                 profile.Reset(); Plugin.OnProfileChanged(); Rebuild();
             });
-            MakeButton(content, "CLOSE", 476, 796, 150, 34, 16, false).onClick.AddListener(Close);
+            BuildPresetBar();
+            MakeButton(content, "CLOSE", 548, 796, 78, 34, 14, false).onClick.AddListener(Close);
+        }
+
+        // ---------------------------------------------------------------- saved color profiles
+
+        private int presetIdx;
+
+        private string PresetDir()
+        {
+            string d = System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "RainHue");
+            d = System.IO.Path.Combine(d, profile.Display);
+            System.IO.Directory.CreateDirectory(d);
+            return d;
+        }
+
+        private List<string> PresetNames()
+        {
+            var l = new List<string>();
+            try { foreach (var f in System.IO.Directory.GetFiles(PresetDir(), "*.txt")) l.Add(System.IO.Path.GetFileNameWithoutExtension(f)); }
+            catch { }
+            l.Sort();
+            return l;
+        }
+
+        private void BuildPresetBar()
+        {
+            var names = PresetNames();
+            presetIdx = names.Count == 0 ? 0 : Mathf.Clamp(presetIdx, 0, names.Count - 1);
+            string cur = names.Count == 0 ? "NO PROFILES" : names[presetIdx].ToUpperInvariant();
+            MakeButton(content, "<", 142, 796, 34, 34, 16, false).onClick.AddListener(() => { if (names.Count > 0) { presetIdx = (presetIdx + names.Count - 1) % names.Count; Rebuild(); } });
+            Label(content, cur, 178, 802, 130, 26, 13, Accent, TextAlignmentOptions.Center);
+            MakeButton(content, ">", 310, 796, 34, 34, 16, false).onClick.AddListener(() => { if (names.Count > 0) { presetIdx = (presetIdx + 1) % names.Count; Rebuild(); } });
+            MakeButton(content, "LOAD", 350, 796, 62, 34, 13, false).onClick.AddListener(() =>
+            {
+                if (names.Count == 0) return;
+                try { profile.Import(System.IO.File.ReadAllText(System.IO.Path.Combine(PresetDir(), names[presetIdx] + ".txt"))); } catch { }
+                Plugin.OnProfileChanged(); Rebuild();
+            });
+            MakeButton(content, "SAVE", 416, 796, 62, 34, 13, false).onClick.AddListener(() =>
+            {
+                int n = 1;
+                while (names.Contains("Profile " + n)) n++;
+                try { System.IO.File.WriteAllText(System.IO.Path.Combine(PresetDir(), "Profile " + n + ".txt"), profile.Export()); } catch { }
+                presetIdx = PresetNames().IndexOf("Profile " + n);
+                Rebuild();
+            });
+            MakeButton(content, "DEL", 482, 796, 58, 34, 13, false).onClick.AddListener(() =>
+            {
+                if (names.Count == 0) return;
+                try { System.IO.File.Delete(System.IO.Path.Combine(PresetDir(), names[presetIdx] + ".txt")); } catch { }
+                Rebuild();
+            });
         }
 
         // ---------------------------------------------------------------- colors view

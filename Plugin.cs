@@ -13,7 +13,7 @@ namespace RoR2CharacterHue
     {
         public const string Guid = "com.kasai.ror2characterhue";
         public const string Name = "RoR2CharacterHue";
-        public const string Version = "0.7.0";
+        public const string Version = "0.7.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> DebugFx;
@@ -49,7 +49,9 @@ namespace RoR2CharacterHue
             AddSurvivor("Heretic", "Heretic");
 
             CharacterBody.onBodyStartGlobal += OnBodyStart;
-            new Harmony(Guid).PatchAll(typeof(FxPatches));
+            var harmony = new Harmony(Guid);
+            harmony.PatchAll(typeof(FxPatches));
+            harmony.PatchAll(typeof(IconPatches));
 
             var ui = new GameObject("RoR2CharacterHueUI") { hideFlags = HideFlags.HideAndDontSave };
             DontDestroyOnLoad(ui);
@@ -69,9 +71,19 @@ namespace RoR2CharacterHue
 
         internal static SurvivorProfile FindProfile(string objectName)
         {
-            foreach (var p in Profiles) if (p.Matches(objectName)) return p;
+            foreach (var p in Profiles)
+                if (p.Matches(objectName))
+                {
+                    // The Heretic always uses the look of the survivor you played before transforming.
+                    if (p.Display == "Heretic" && LastReal != null) return LastReal;
+                    return p;
+                }
             return null;
         }
+
+        internal static SurvivorProfile LastReal;
+
+        internal static void NoteReal(SurvivorProfile p) { if (p != null && p.Display != "Heretic") LastReal = p; }
 
         internal static int LastSlot = -1;
         internal static float LastSlotTime = -100f;
@@ -101,6 +113,7 @@ namespace RoR2CharacterHue
             if (body == null || !IsLocalPlayerBody(body)) return;
             var profile = FindProfile(body.name);
             if (profile == null) return;
+            NoteReal(profile);
             var mt = body.modelLocator != null ? body.modelLocator.modelTransform : null;
             if (mt == null) return;
             ModelRecolor.Apply(mt.GetComponent<CharacterModel>(), profile, true);

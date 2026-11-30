@@ -115,7 +115,9 @@ namespace RoR2CharacterHue
         public static SurvivorProfile ProfileInScene()
         {
             var m = ModelInScene();
-            return m != null ? Plugin.FindProfile(m.gameObject.name) : null;
+            var pr = m != null ? Plugin.FindProfile(m.gameObject.name) : null;
+            Plugin.NoteReal(pr);
+            return pr;
         }
     }
 }

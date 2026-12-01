@@ -210,9 +210,43 @@ namespace RoR2CharacterHue
                     break;
                 }
             }
+
+            // meshes that are not part of the body proper (the Void Fiend's held black hole is one): match by object, mesh and material name
+            var baseSet = new HashSet<Renderer>();
+            if (model.baseRendererInfos != null) foreach (var bi in model.baseRendererInfos) if (bi.renderer != null) baseSet.Add(bi.renderer);
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null || r is ParticleSystemRenderer || baseSet.Contains(r)) continue;
+                var names = new List<string>();
+                for (var t = r.transform; t != null && t != model.transform; t = t.parent) names.Add(t.name);
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf != null && mf.sharedMesh != null) names.Add(mf.sharedMesh.name);
+                if (r.sharedMaterial != null) names.Add(r.sharedMaterial.name);
+                var tokens = new List<string>();
+                foreach (var n in names) foreach (var w in SurvivorProfile.WordSplit.Split(n)) if (w.Length > 0) tokens.Add(w.ToLowerInvariant());
+                var arr = tokens.ToArray();
+                foreach (var c in chans)
+                {
+                    if (c.Id == "drones" || c.Id == "turrets" || !c.Matches(arr)) continue;
+                    var e = profile.Channel(c.Id);
+                    if (!e.On) break;
+                    int id = r.GetInstanceID();
+                    if (HandFx.TryGetValue(id, out long k) && k == e.Value.Key) break;
+                    HandFx[id] = e.Value.Key;
+                    FxTint.Apply(r.gameObject, e.Value);
+                    if (Plugin.DebugFx.Value) Plugin.Log.LogInfo("[ModelFx] renderer " + string.Join("/", names.ToArray()) + " -> " + c.Id + " hue " + e.Hue.Value);
+                    break;
+                }
+            }
+
             if (Plugin.DebugFx.Value && ModelFxDumped.Add(model.gameObject.name))
+            {
                 foreach (var ps in model.GetComponentsInChildren<ParticleSystem>(true))
                     Plugin.Log.LogInfo("[ModelFx] found particle system on " + model.gameObject.name + ": " + ps.transform.name);
+                foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+                    if (!(r is ParticleSystemRenderer) && !baseSet.Contains(r))
+                        Plugin.Log.LogInfo("[ModelFx] found extra renderer on " + model.gameObject.name + ": " + r.transform.name + " material=" + (r.sharedMaterial != null ? r.sharedMaterial.name : "-"));
+            }
         }
 
         private static readonly HashSet<string> ModelFxDumped = new HashSet<string>();

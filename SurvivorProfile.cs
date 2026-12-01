@@ -56,9 +56,9 @@ namespace RoR2CharacterHue
         private static readonly ChannelDef Pods = new ChannelDef("pods", "Pods & Beacons", "supplydrop*", "beacon*", "pod", "probe");
         private static readonly ChannelDef Hand = new ChannelDef("hand", "Void hand (black hole)", "hand*", "tentacle*", "palm", "claw*", "orb*", "sphere*", "hole*", "blackhole", "singularity", "vortex*", "ball", "core", "gravity*");
         private static readonly ChannelDef Acid = new ChannelDef("acid", "Acid / Poison", "acid", "poison*", "caustic", "neurotoxin", "blight", "venom*");
-        private static readonly ChannelDef Fire = new ChannelDef("fire", "Fire magic", "fire", "flame*", "ignit*", "burn*");
-        private static readonly ChannelDef Ice = new ChannelDef("ice", "Ice magic", "ice", "frost*", "freez*", "snap*");
-        private static readonly ChannelDef Lightning = new ChannelDef("lightning", "Lightning magic", "lightning", "ion", "shock*", "electr*", "nano*");
+        private static readonly ChannelDef Fire = new ChannelDef("fire", "Fire magic", "fire", "flame*", "ignit*", "burn*", "oil*", "sear*");
+        private static readonly ChannelDef Ice = new ChannelDef("ice", "Ice magic", "ice", "frost*", "freez*", "snap*", "cryo*", "polar*");
+        private static readonly ChannelDef Lightning = new ChannelDef("lightning", "Lightning magic", "lightning", "ion", "shock*", "electr*", "nano*", "thunder*", "pylon*", "zap*", "spark*");
 
         public List<ChannelDef> Channels()
         {
@@ -67,6 +67,9 @@ namespace RoR2CharacterHue
             if (Display == "Void Fiend") l.Add(Hand);
             if (Display == "Artificer") { l.Add(Fire); l.Add(Ice); l.Add(Lightning); }
             if (Display == "Captain") l.Add(Pods);
+            if (Display == "Loader") l.Add(Lightning);
+            if (Display == "Railgunner") l.Add(Ice);
+            if (Display == "Chef") l.Add(Fire);
             l.Add(Drones); l.Add(Turrets);
             return l;
         }

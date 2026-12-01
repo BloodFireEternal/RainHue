@@ -27,6 +27,16 @@ namespace RoR2EnemyHue
             catch { }
         }
 
+        private static System.Reflection.FieldInfo ghostField; private static bool ghostLooked;
+        private static System.Reflection.FieldInfo GhostField()
+        {
+            if (ghostLooked) return ghostField;
+            ghostLooked = true;
+            foreach (var f in typeof(ProjectileController).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+                if (typeof(Component).IsAssignableFrom(f.FieldType) && f.Name.ToLowerInvariant().Contains("ghost") && !f.Name.ToLowerInvariant().Contains("prefab")) { ghostField = f; break; }
+            return ghostField;
+        }
+
         [HarmonyPatch(typeof(ProjectileController), "Start")]
         [HarmonyPostfix]
         private static void ProjectileStart(ProjectileController __instance)
@@ -40,7 +50,7 @@ namespace RoR2EnemyHue
                 Tint t = p.FxTintFor(body);
                 if (!t.On) return;
                 FxTint.Apply(__instance.gameObject, t);
-                var f = AccessTools.Field(typeof(ProjectileController), "ghost");
+                var f = GhostField();
                 if (f != null && f.GetValue(__instance) is Component c && c != null) FxTint.Apply(c.gameObject, t);
                 p.LogFx(__instance.gameObject.name.Replace("(Clone)", ""), body, t);
             }

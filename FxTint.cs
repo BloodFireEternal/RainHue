@@ -108,13 +108,24 @@ namespace RoR2CharacterHue
             Handle(body, __instance.gameObject, null, false);
         }
 
+        private static System.Reflection.FieldInfo ghostField; private static bool ghostLooked;
+        internal static System.Reflection.FieldInfo GhostField()
+        {
+            if (ghostLooked) return ghostField;
+            ghostLooked = true;
+            foreach (var f in typeof(ProjectileController).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+                if (typeof(Component).IsAssignableFrom(f.FieldType) && f.Name.ToLowerInvariant().Contains("ghost") && !f.Name.ToLowerInvariant().Contains("prefab")) { ghostField = f; break; }
+            Plugin.Log.LogInfo("[Diag] projectile ghost field: " + (ghostField != null ? ghostField.Name : "none (ghost trails not recolored)"));
+            return ghostField;
+        }
+
         [HarmonyPatch(typeof(ProjectileController), "Start")]
         [HarmonyPostfix]
         private static void ProjectileStart(ProjectileController __instance)
         {
             var body = __instance.owner != null ? __instance.owner.GetComponent<CharacterBody>() : null;
             GameObject ghost = null;
-            var f = AccessTools.Field(typeof(ProjectileController), "ghost");
+            var f = GhostField();
             if (f != null && f.GetValue(__instance) is Component c && c != null) ghost = c.gameObject;
             Handle(body, __instance.gameObject, ghost, true);
         }
@@ -219,9 +230,6 @@ namespace RoR2CharacterHue
         private static readonly System.Collections.Generic.Dictionary<(int, long), UnityEngine.Sprite> Cache =
             new System.Collections.Generic.Dictionary<(int, long), UnityEngine.Sprite>();
 
-        [HarmonyLib.HarmonyPostfix]
-        [HarmonyLib.HarmonyPatch(typeof(RoR2.UI.SkillIcon), "Update")]
-        private static void IconUpdate(RoR2.UI.SkillIcon __instance) { Apply(__instance); }
 
         /// <summary>Also driven every frame from LateUpdate (in case the Update patch cannot attach).</summary>
         internal static void Apply(RoR2.UI.SkillIcon __instance)

@@ -714,7 +714,7 @@ namespace RoR2CharacterHue
         private static void SetLayer(GameObject go, int layer) { go.layer = layer; foreach (Transform c in go.transform) SetLayer(c.gameObject, layer); }
 
         private static readonly HashSet<string> KeepTypes = new HashSet<string>
-            { "HGButton", "MPButton", "Button", "ButtonSkinController", "MPEventSystemLocator", "Image", "CanvasRenderer", "HGTextMeshProUGUI", "TextMeshProUGUI", "LayoutElement", "RectTransform", "Transform" };
+            { "HGButton", "MPButton", "Canvas", "RefreshCanvasDrawOrder", "CanvasGroup", "Button", "ButtonSkinController", "MPEventSystemLocator", "Image", "CanvasRenderer", "HGTextMeshProUGUI", "TextMeshProUGUI", "LayoutElement", "RectTransform", "Transform" };
 
         /// <summary>A button cloned from the game's own, so it has the exact same look. Null if no template.</summary>
         private Button CloneButton(RectTransform parent, string text, float x, float y, float w, float h, float size, bool selected)

@@ -36,7 +36,28 @@ namespace RoR2CharacterHue
             ("sprintwisp",     new[] { "SprintWisp" }),
             ("ghost",          new[] { "GhostOnKill" }),
             ("dagger",         new[] { "Dagger" }),
+            ("outofcombatarmor", new[] { "OutOfCombatArmor" }),
+            ("opal",           new[] { "OutOfCombatArmor" }),
+            ("singularity",    new[] { "ElementalRingVoid" }),
+            ("ringvoid",       new[] { "ElementalRingVoid" }),
+            ("voidring",       new[] { "ElementalRingVoid" }),
         };
+
+        /// <summary>Always-listed extras (buffs and shields have no item to own). key, label, effect-name words. Order matters.</summary>
+        public static readonly (string key, string label, string[] words)[] Fixed =
+        {
+            ("fx_voidshield", "Void Shield",   new[] { "voidshield", "voidbarrier", "shieldvoid" }),
+            ("fx_shield",     "Shield",        new[] { "shield" }),
+            ("fx_barrier",    "Barrier",       new[] { "barrier" }),
+            ("fx_crit",       "Critical Buff", new[] { "critboost", "critbuff", "critglasses", "critical" }),
+            ("OutOfCombatArmor", "Opal Buff",  new[] { "opal", "outofcombatarmor" }),
+            ("Missile",       "Missile",       new[] { "missile" }),
+            ("MoreMissile",   "Shrimp Missile", new[] { "plasmashrimp", "shrimp" }),
+            ("IceRing",       "Runald's Band", new[] { "icering", "ringice", "runald" }),
+            ("FireRing",      "Kjaro's Band",  new[] { "firering", "ringfire", "kjaro" }),
+            ("ElementalRingVoid", "Singularity Band", new[] { "singularity", "ringvoid", "voidring" }),
+        };
+        public static bool IsFixed(string key) { foreach (var f in Fixed) if (f.key == key) return true; return false; }
 
         /// <summary>Items that can show in the item list (those with a known effect).</summary>
         public static readonly HashSet<string> Known = BuildKnown();
@@ -53,6 +74,17 @@ namespace RoR2CharacterHue
         {
             if (body == null || body.inventory == null) return null;
             string n = effectName.ToLowerInvariant();
+            foreach (var f in Fixed)
+            {
+                bool fxOnly = f.key.StartsWith("fx_");
+                foreach (var w in f.words)
+                {
+                    if (!n.Contains(w)) continue;
+                    if (fxOnly) return f.key; // buffs and shields: no item to own
+                    var ix = ItemCatalog.FindItemIndex(f.key);
+                    if (ix != ItemIndex.None && body.inventory.GetItemCount(ix) > 0) return f.key;
+                }
+            }
             foreach (var (kw, items) in Map)
             {
                 if (!n.Contains(kw)) continue;
@@ -67,6 +99,7 @@ namespace RoR2CharacterHue
 
         public static string DisplayName(string itemName)
         {
+            foreach (var f in Fixed) if (f.key == itemName) return f.label;
             var idx = ItemCatalog.FindItemIndex(itemName);
             if (idx == ItemIndex.None) return itemName;
             var def = ItemCatalog.GetItemDef(idx);

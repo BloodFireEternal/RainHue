@@ -295,13 +295,15 @@ namespace RoR2CharacterHue
             try { BuildColorsViewInner(); } finally { }
         }
 
-        private const float RowX = 34, RowH = 50, RowPitch = 55, ListTop = 104;
+        private const float RowX = 34, ListTop = 104;
+        private static float RowH = 50, RowPitch = 55;
         private static float PanelW = 660f, RowW = 340f;
 
         private void BuildColorsViewInner()
         {
             float y = ListTop;
             hoverLabel = null;
+            RowH = view == 2 ? 36f : 50f; RowPitch = view == 2 ? 41f : 55f;
             if (view == 0)
             {
                 bool any = profile.Present[0] || profile.Present[1] || profile.Present[2] || profile.Present[3];
@@ -347,12 +349,17 @@ namespace RoR2CharacterHue
                     Row(y, def.Label.ToUpperInvariant(), "Effects and models that match.", () => profile.Channel(def.Id).Value, Kind.Channel, 0, 0, def.Id, def.Label.Substring(0, 1), false); y += RowPitch;
                     if (++rows >= 6) break;
                 }
+                foreach (var fx in ItemFx.Fixed)
+                {
+                    if (rows >= 16) break;
+                    string fk = fx.key;
+                    Row(y, fx.label.ToUpperInvariant(), fk.StartsWith("fx_") ? "Buff and shield effects." : "Item effects.", () => profile.Item(fk).Value, Kind.Item, 0, 0, fk, fx.label.Substring(0, 1), false); y += RowPitch; rows++;
+                }
                 var owned = ItemFx.OwnedWithEffects(Plugin.LocalBody());
-                if (owned.Count == 0)
-                    Label(content, "Items with effects appear here during a run. Open the ARMORY from the pause menu.", RowX, y + 6, RowW, 50, 13, Dim, TextAlignmentOptions.TopLeft);
+                owned.RemoveAll(x => ItemFx.IsFixed(x));
                 foreach (var name in owned)
                 {
-                    if (rows >= 12) break;
+                    if (rows >= 16) break;
                     string it = name;
                     Row(y, ItemFx.DisplayName(it).ToUpperInvariant(), "Item effects.", () => profile.Item(it).Value, Kind.Item, 0, 0, it, ItemFx.DisplayName(it).Substring(0, 1), false); y += RowPitch; rows++;
                 }
@@ -418,13 +425,18 @@ namespace RoR2CharacterHue
             var tile = NewRect("icon", rt); Place(tile, 0, 0, RowH, RowH);
             Frame(tile);
             if (!string.IsNullOrEmpty(glyph)) Label(tile, glyph, 0, 6, RowH, RowH - 12, 22, selected ? Ink : Accent, TextAlignmentOptions.Center);
-            Label(rt, name, RowH + 8, 3, w - RowH - 62, 22, 14, selected ? Ink : Accent, TextAlignmentOptions.Left);
-            var dl = Label(rt, desc, RowH + 8, 24, w - RowH - 62, 24, 10, selected ? Ink : Dim, TextAlignmentOptions.TopLeft);
-            dl.enableWordWrapping = true; dl.overflowMode = TextOverflowModes.Ellipsis;
+            if (RowH < 44f)
+                Label(rt, name, RowH + 8, 0, w - RowH - 62, RowH, 13, selected ? Ink : Accent, TextAlignmentOptions.MidlineLeft);
+            else
+            {
+                Label(rt, name, RowH + 8, 3, w - RowH - 62, 22, 14, selected ? Ink : Accent, TextAlignmentOptions.Left);
+                var dl = Label(rt, desc, RowH + 8, 24, w - RowH - 62, 24, 10, selected ? Ink : Dim, TextAlignmentOptions.TopLeft);
+                dl.enableWordWrapping = true; dl.overflowMode = TextOverflowModes.Ellipsis;
+            }
 
             var ring = NewRect("ring", rt);
             ring.anchorMin = ring.anchorMax = new Vector2(1, 0.5f); ring.pivot = new Vector2(1, 0.5f);
-            ring.anchoredPosition = new Vector2(-8, 0); ring.sizeDelta = new Vector2(36, 36);
+            ring.anchoredPosition = new Vector2(-8, 0); ring.sizeDelta = new Vector2(RowH < 44f ? 26 : 36, RowH < 44f ? 26 : 36);
             var ri = ring.gameObject.AddComponent<Image>(); ri.sprite = CircleSprite(); ri.color = Outline; ri.raycastTarget = false;
             var sw = NewRect("color", ring);
             sw.anchorMin = Vector2.zero; sw.anchorMax = Vector2.one; sw.offsetMin = new Vector2(3, 3); sw.offsetMax = new Vector2(-3, -3);

@@ -13,7 +13,7 @@ namespace RoR2CharacterHue
     {
         public const string Guid = "com.kasai.ror2characterhue";
         public const string Name = "RoR2CharacterHue";
-        public const string Version = "0.14.2";
+        public const string Version = "0.14.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> GameStyle, PlaceInGame;

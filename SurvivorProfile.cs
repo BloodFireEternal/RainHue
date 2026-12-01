@@ -54,7 +54,7 @@ namespace RoR2CharacterHue
         public static readonly ChannelDef Drones = new ChannelDef("drones", "Drones", "drone*");
         public static readonly ChannelDef Turrets = new ChannelDef("turrets", "Sentries / Turrets", "turret*", "sentry");
         private static readonly ChannelDef Pods = new ChannelDef("pods", "Pods & Beacons", "supplydrop*", "beacon*", "pod", "probe");
-        private static readonly ChannelDef Hand = new ChannelDef("hand", "Void hand (black hole)", "tentacle*", "palm", "claw*", "orb*", "sphere*", "hole*", "blackhole", "singularity", "vortex*", "ball", "ballz", "core", "gravity*", "cannon", "blaster", "crab*", "crush*", "corruption");
+        private static readonly ChannelDef Hand = new ChannelDef("hand", "Black hole", "tentacle*", "palm", "claw*", "orb*", "sphere*", "hole*", "blackhole", "singularity", "vortex*", "ball", "ballz", "core", "gravity*", "cannon", "blaster", "crab*", "crush*", "corruption");
         private static readonly ChannelDef Acid = new ChannelDef("acid", "Acid / Poison", "acid", "poison*", "caustic", "neurotoxin", "blight", "venom*");
         private static readonly ChannelDef Fire = new ChannelDef("fire", "Fire magic", "fire", "flame*", "ignit*", "burn*", "oil*", "sear*");
         private static readonly ChannelDef Ice = new ChannelDef("ice", "Ice magic", "ice", "frost*", "freez*", "snap*", "cryo*", "polar*");

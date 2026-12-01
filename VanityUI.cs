@@ -203,13 +203,13 @@ namespace RoR2CharacterHue
             listRefreshers.Clear();
             for (int i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
 
-            Label(content, "VANITY", 34, 18, 300, 44, 36, Accent, TextAlignmentOptions.Left);
+            Label(content, "ARMORY", 34, 18, 300, 44, 36, Accent, TextAlignmentOptions.Left);
             Label(content, profile.Display.ToUpperInvariant(), 34, 58, 300, 24, 18, Dim, TextAlignmentOptions.Left);
-            string[] tabs = { "SKIN", "ATTACK", "ITEMS" };
+            string[] tabs = { "APPEARANCE", "SKILLS", "EXTRAS" };
             for (int i = 0; i < 3; i++)
             {
                 int v = i;
-                MakeButton(content, tabs[i], 300 + i * 112, 24, 106, 40, 16, view == i).onClick.AddListener(() =>
+                MakeButton(content, tabs[i], 200 + i * 142, 24, 136, 40, 14, view == i).onClick.AddListener(() =>
                 {
                     view = v; meshes = false;
                     selKind = v == 0 ? Kind.Part : v == 1 ? Kind.All : Kind.Item; selItem = null; selA = 0; selB = 0;
@@ -334,28 +334,25 @@ namespace RoR2CharacterHue
                     }
                 }
                 else Label(content, "Pick a skill to color its parts (muzzle, projectile, impact...) separately.", 34, 182, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
-
-                // extras: magic elements, acid, allies, pods
-                var chans = profile.Channels();
-                Label(content, "EXTRAS", 34, 330, 300, 20, 13, Dim, TextAlignmentOptions.Left);
-                for (int c = 0; c < chans.Count && c < 5; c++)
-                {
-                    var def = chans[c];
-                    Box(34 + c * 112, 350, 106, 34, def.Label.ToUpperInvariant(), () => profile.Channel(def.Id).Value, Kind.Channel, 0, 0, def.Id,
-                        "Colors " + def.Label.ToLowerInvariant() + " (effects and models that match).", false, 11);
-                }
             }
             else
             {
+                var chans = profile.Channels();
+                for (int c = 0; c < chans.Count && c < 5; c++)
+                {
+                    var def = chans[c];
+                    Box(34 + c * 112, 112, 106, 56, def.Label.ToUpperInvariant(), () => profile.Channel(def.Id).Value, Kind.Channel, 0, 0, def.Id,
+                        "Colors " + def.Label.ToLowerInvariant() + " (effects and models that match).", false, 11);
+                }
                 var owned = ItemFx.OwnedWithEffects(Plugin.LocalBody());
                 if (owned.Count == 0)
-                    Label(content, "Items with effects (missiles, on-kill, on-hit) appear here during a run. Open the ARMORY from the pause menu.", 34, 112, 592, 60, 15, Dim, TextAlignmentOptions.TopLeft);
+                    Label(content, "Items with effects (missiles, on-kill, on-hit) appear here during a run. Open the ARMORY from the pause menu.", 34, 190, 592, 60, 15, Dim, TextAlignmentOptions.TopLeft);
                 int n = 0;
                 foreach (var name in owned)
                 {
-                    if (n >= 14) break;
+                    if (n >= 10) break;
                     string it = name;
-                    Box(34 + (n % 2) * 300, 112 + (n / 2) * 34, 292, 30, ItemFx.DisplayName(it).ToUpperInvariant(), () => profile.Item(it).Value,
+                    Box(34 + (n % 2) * 300, 190 + (n / 2) * 34, 292, 30, ItemFx.DisplayName(it).ToUpperInvariant(), () => profile.Item(it).Value,
                         Kind.Item, 0, 0, it, "Colors this item's effects.", true);
                     n++;
                 }

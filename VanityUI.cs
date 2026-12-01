@@ -188,18 +188,20 @@ namespace RoR2CharacterHue
             panel.anchorMin = panel.anchorMax = new Vector2(0, 1);
             panel.pivot = new Vector2(0, 1);
             panel.anchoredPosition = new Vector2(30, -20);
-            panel.sizeDelta = new Vector2(660, 840);
+            panel.sizeDelta = new Vector2(PanelW, 840);
             panel.gameObject.AddComponent<Image>().color = new Color(0.05f, 0.06f, 0.07f, 0.80f);
             Frame(panel);
             var stripe = NewRect("stripe", panel); Place(stripe, 0, 0, 6, 840); stripe.gameObject.AddComponent<Image>().color = Accent;
             content = NewRect("content", panel);
-            Place(content, 0, 0, 660, 840);
+            Place(content, 0, 0, PanelW, 840);
         }
 
         // ------------------------------------------------------------------ dynamic content
 
         private void Rebuild()
         {
+            RowW = Mathf.Round((PanelW - 68f) * (PanelW > 700 ? 0.50f : 0.516f));
+            PX = 34f + RowW + 18f; PW = PanelW - 34f - PX; WS = Mathf.Clamp(PW - 64f, 150f, 230f);
             scroll = null;
             listRefreshers.Clear();
             for (int i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
@@ -293,7 +295,8 @@ namespace RoR2CharacterHue
             try { BuildColorsViewInner(); } finally { }
         }
 
-        private const float RowX = 34, RowW = 340, RowH = 50, RowPitch = 55, ListTop = 104;
+        private const float RowX = 34, RowH = 50, RowPitch = 55, ListTop = 104;
+        private static float PanelW = 660f, RowW = 340f;
 
         private void BuildColorsViewInner()
         {
@@ -498,7 +501,7 @@ namespace RoR2CharacterHue
         }
 
         // right column: color wheel with saturation and brightness bars (see the layout sketch)
-        private const float PX = 392, PW = 234;
+        private static float PX = 392, PW = 234, WS = 170;
 
         private void BuildEditor()
         {
@@ -507,10 +510,10 @@ namespace RoR2CharacterHue
             var tl = Label(content, title, PX, ListTop - 2, PW, 26, 16, Accent, TextAlignmentOptions.Left);
             tl.overflowMode = TextOverflowModes.Ellipsis; tl.enableWordWrapping = false;
 
-            var toggle = MakeButton(content, "NOT CHANGED", PX, 340, PW, 34, 14, false);
+            var toggle = MakeButton(content, "NOT CHANGED", PX, ListTop + WS + 78, PW, 34, 14, false);
             var toggleBg = (Image)toggle.targetGraphic;
             var toggleText = toggle.GetComponentInChildren<TMP_Text>();
-            var hueText = Label(content, "", PX, 308, 170, 24, 14, Accent, TextAlignmentOptions.Center);
+            var hueText = Label(content, "", PX, ListTop + WS + 44, WS, 24, 14, Accent, TextAlignmentOptions.Center);
 
             Action refreshToggle = () =>
             {
@@ -522,7 +525,7 @@ namespace RoR2CharacterHue
             Action changed = () => { live(); Plugin.OnProfileChanged(); };
 
             // hue wheel
-            var wr = NewRect("wheel", content); Place(wr, PX, ListTop + 34, 170, 170);
+            var wr = NewRect("wheel", content); Place(wr, PX, ListTop + 34, WS, WS);
             var wi = wr.gameObject.AddComponent<Image>(); wi.sprite = WheelSprite();
             var mk = NewRect("mark", wr); mk.anchorMin = mk.anchorMax = new Vector2(0.5f, 0.5f); mk.sizeDelta = new Vector2(16, 16);
             var mki = mk.gameObject.AddComponent<Image>(); mki.sprite = CircleSprite(); mki.color = Color.white; mki.raycastTarget = false;
@@ -534,7 +537,7 @@ namespace RoR2CharacterHue
             {
                 bool on = e.On;
                 int hue = e.Hue.Value < 0 ? e.DefaultHue : e.Hue.Value;
-                float ang = (90f - hue) * Mathf.Deg2Rad, rad = 85f * 0.76f;
+                float ang = (90f - hue) * Mathf.Deg2Rad, rad = WS / 2f * 0.76f;
                 mk.anchoredPosition = new Vector2(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad);
                 mkInImg.color = Color.HSVToRGB(hue / 360f, 0.9f, 1f);
                 wi.color = on ? Color.white : new Color(1, 1, 1, 0.5f);
@@ -546,8 +549,8 @@ namespace RoR2CharacterHue
             wheelVisuals();
 
             // saturation and brightness: tall bars beside the wheel
-            VBar("SAT", PX + 180, e.Sat, GreyRamp(), live, changed, () => e.On);
-            VBar("BRI", PX + 208, e.Bright, DarkRamp(), live, changed, () => e.On);
+            VBar("SAT", PX + WS + 10, e.Sat, GreyRamp(), live, changed, () => e.On);
+            VBar("BRI", PX + WS + 40, e.Bright, DarkRamp(), live, changed, () => e.On);
 
             refreshToggle();
             toggle.onClick.AddListener(() =>
@@ -563,13 +566,13 @@ namespace RoR2CharacterHue
                 : selKind == Kind.Item ? "Colors this item's effects (missiles, on-kill, on-hit)."
                 : selKind == Kind.Channel ? "Colors everything of this kind: effects and models."
                 : "Drag the wheel to pick a color. Wrong piece? See MESHES.";
-            Label(content, help, PX, 384, PW, 120, 13, Dim, TextAlignmentOptions.TopLeft);
+            Label(content, help, PX, ListTop + WS + 124, PW, 120, 13, Dim, TextAlignmentOptions.TopLeft);
         }
 
         /// <summary>Tall bar bound to a config entry (-100..100, bottom to top).</summary>
         private void VBar(string label, float x, ConfigEntry<int> entry, Sprite ramp, Action live, Action changed, Func<bool> active)
         {
-            const float len = 170, wd = 22;
+            float len = WS; const float wd = 22;
             var fr = NewRect("vframe", content); Place(fr, x - 2, ListTop + 32, wd + 4, len + 4); fr.gameObject.AddComponent<Image>().color = Outline;
             var tr = NewRect("vtrack", content); Place(tr, x, ListTop + 34, wd, len);
             var vis = NewRect("vis", tr); vis.anchorMin = vis.anchorMax = new Vector2(0.5f, 0.5f); vis.sizeDelta = new Vector2(len, wd); vis.localRotation = Quaternion.Euler(0, 0, 90);
@@ -850,6 +853,8 @@ namespace RoR2CharacterHue
         private void PlacePanel()
         {
             float scale = 1f;
+            PanelW = 660f; panel.sizeDelta = new Vector2(660f, 840f);
+            { var cr1 = content as RectTransform; if (cr1 != null) Place(cr1, 0, 0, 660, 840); }
             try
             {
                 if (!Plugin.External.Value && Plugin.PlaceInGame.Value && leftPanel != null && leftPanel.gameObject.activeInHierarchy && gameTab != null)
@@ -889,7 +894,11 @@ namespace RoR2CharacterHue
                             le.ignoreLayout = true;
                             panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
                             panel.pivot = new Vector2(0.5f, 1f);
-                            scale = Mathf.Min(w / 660f, h / 840f);
+                            scale = h / 840f;
+                            PanelW = Mathf.Clamp(w / scale, 660f, 1000f);
+                            if (w / scale < 660f) scale = w / 660f;
+                            panel.sizeDelta = new Vector2(PanelW, 840f);
+                            var cr0 = content as RectTransform; if (cr0 != null) Place(cr0, 0, 0, PanelW, 840);
                             panel.anchoredPosition = new Vector2(0f, tabBottom - info.rect.center.y - 4f);
                             panel.localScale = new Vector3(scale, scale, 1f);
                             panel.SetAsLastSibling();

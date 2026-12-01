@@ -318,6 +318,10 @@ namespace RoR2CharacterHue
                     int idx = i;
                     Row(y, PartNames[i], PartHelp[i], () => profile.Part(idx).Value, Kind.Part, idx, 0, null, PartNames[i].Substring(0, 1), false); y += RowPitch;
                 }
+                if (profile.Display == "Void Fiend")
+                {
+                    Row(y, "BLACK HOLE", "The void in its hand and its blasts.", () => profile.Channel("hand").Value, Kind.Channel, 0, 0, "hand", "B", false); y += RowPitch;
+                }
                 var mb = MakeButton(content, "MESHES", RowX, y + 8, 150, 36, 14, false);
                 mb.onClick.AddListener(() => { meshes = true; Rebuild(); });
                 Label(content, "Wrong piece colored? Assign by hand.", RowX + 158, y + 12, 190, 30, 11, Dim, TextAlignmentOptions.Left);

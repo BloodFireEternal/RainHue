@@ -68,7 +68,7 @@ namespace RoR2CharacterHue
                 bool fxMat = orig[i].shader != null && orig[i].shader.name.Contains("/FX/");
                 Material mat;
                 var handE = profile.Display == "Void Fiend" ? profile.Channel("hand") : null;
-                bool purpleLink = handE != null && handE.On && !profile.AltForm; // the black hole color also drives the body's purple
+                bool purpleLink = false; // the black hole has its own row and never recolors the suit
                 if (purpleLink)
                 {
                     // Void Fiend: every purple value follows the color of the void in its hand.

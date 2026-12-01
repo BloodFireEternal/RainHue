@@ -1,6 +1,6 @@
 {
   "name": "RoR2CharacterHue",
-  "version_number": "0.16.3",
+  "version_number": "0.17.0",
   "website_url": "",
   "description": "Change each survivor's signature color with a hue shift. Commando first.",
   "dependencies": []

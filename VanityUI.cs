@@ -201,7 +201,7 @@ namespace RoR2CharacterHue
         private void Rebuild()
         {
             RowW = Mathf.Round((PanelW - 68f) * (PanelW > 700 ? 0.50f : 0.516f));
-            PX = 34f + RowW + 18f; PW = PanelW - 34f - PX; WS = Mathf.Clamp(PW - 64f, 150f, 230f);
+            PX = 34f + RowW + 18f; PW = PanelW - 34f - PX; WS = Mathf.Clamp(PW - 12f, 150f, 280f);
             scroll = null;
             listRefreshers.Clear();
             for (int i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
@@ -390,9 +390,9 @@ namespace RoR2CharacterHue
             {
                 float dx = x - R + 0.5f, dy = y - R + 0.5f;
                 float d = Mathf.Sqrt(dx * dx + dy * dy);
-                float a = Mathf.Clamp01(R - d) * Mathf.Clamp01((d - R * 0.52f));
+                float a = Mathf.Clamp01(R - d);
                 float hue = Mathf.Repeat(90f - Mathf.Atan2(dy, dx) * Mathf.Rad2Deg, 360f) / 360f;
-                var c = Color.HSVToRGB(hue, 0.9f, 1f); c.a = a;
+                var c = Color.HSVToRGB(hue, Mathf.Clamp01(d / R), 1f); c.a = a;
                 px[y * n + x] = c;
             }
             tex.SetPixels32(px); tex.Apply();
@@ -514,7 +514,7 @@ namespace RoR2CharacterHue
             var toggle = MakeButton(content, "NOT CHANGED", PX, ListTop + WS + 78, PW, 34, 14, false);
             var toggleBg = (Image)toggle.targetGraphic;
             var toggleText = toggle.GetComponentInChildren<TMP_Text>();
-            var hueText = Label(content, "", PX, ListTop + WS + 44, WS, 24, 14, Accent, TextAlignmentOptions.Center);
+            var hueText = Label(content, "", PX, ListTop + WS + 44, PW, 24, 14, Accent, TextAlignmentOptions.Center);
 
             Action refreshToggle = () =>
             {
@@ -538,20 +538,19 @@ namespace RoR2CharacterHue
             {
                 bool on = e.On;
                 int hue = e.Hue.Value < 0 ? e.DefaultHue : e.Hue.Value;
-                float ang = (90f - hue) * Mathf.Deg2Rad, rad = WS / 2f * 0.76f;
+                float sat01 = Mathf.Clamp01((e.Sat.Value + 100f) / 200f);
+                float ang = (90f - hue) * Mathf.Deg2Rad, rad = WS / 2f * sat01;
                 mk.anchoredPosition = new Vector2(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad);
-                mkInImg.color = Color.HSVToRGB(hue / 360f, 0.9f, 1f);
+                mkInImg.color = Color.HSVToRGB(hue / 360f, sat01, 1f);
                 wi.color = on ? Color.white : new Color(1, 1, 1, 0.5f);
-                hueText.text = on ? "HUE " + hue + "\u00b0" : "OFF";
+                hueText.text = on ? "HUE " + hue + "\u00b0   SAT " + (e.Sat.Value > 0 ? "+" : "") + e.Sat.Value : "OFF";
                 hueText.color = on ? Accent : Dim;
             };
-            wheelComp.OnChange = h => { e.Hue.Value = h; live(); wheelVisuals(); };
+            wheelComp.OnChange = (h, s) => { e.Hue.Value = h; e.Sat.Value = s; live(); wheelVisuals(); };
             wheelComp.OnRelease = () => changed();
             wheelVisuals();
 
             // saturation and brightness: tall bars beside the wheel
-            VBar("SAT", PX + WS + 10, e.Sat, GreyRamp(), live, changed, () => e.On);
-            VBar("BRI", PX + WS + 40, e.Bright, DarkRamp(), live, changed, () => e.On);
 
             refreshToggle();
             toggle.onClick.AddListener(() =>
@@ -615,7 +614,7 @@ namespace RoR2CharacterHue
         private class HueWheel : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IDragHandler, UnityEngine.EventSystems.IPointerUpHandler
         {
             public RectTransform Rect, Mark;
-            public Action<int> OnChange;
+            public Action<int, int> OnChange;
             public Action OnRelease;
             public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e) { if (OnRelease != null) OnRelease(); }
             public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e) { Pick(e); }
@@ -625,7 +624,8 @@ namespace RoR2CharacterHue
                 if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(Rect, e.position, e.pressEventCamera, out var l)) return;
                 l -= Rect.rect.center; // the rect pivots at its corner, the wheel is centered
                 float hue = Mathf.Repeat(90f - Mathf.Atan2(l.y, l.x) * Mathf.Rad2Deg, 360f);
-                if (OnChange != null) OnChange(Mathf.Clamp(Mathf.RoundToInt(hue), 0, 359));
+                float r = Mathf.Clamp01(l.magnitude / Mathf.Max(1f, Rect.rect.width / 2f));
+                if (OnChange != null) OnChange(Mathf.Clamp(Mathf.RoundToInt(hue), 0, 359), Mathf.Clamp(Mathf.RoundToInt(r * 200f - 100f), -100, 100));
             }
         }
 

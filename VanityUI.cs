@@ -162,8 +162,7 @@ namespace RoR2CharacterHue
             open = false;
             if (paletteLabel != null) paletteLabel.text = "PALETTE";
             if (panel != null) panel.gameObject.SetActive(false);
-            foreach (var g in hiddenInfo) if (g != null) g.SetActive(true);
-            hiddenInfo.Clear();
+            RestoreHidden();
             try { Plugin.Instance.Config.Save(); } catch { }
         }
 
@@ -862,8 +861,7 @@ namespace RoR2CharacterHue
                         if (c.name.StartsWith("SurvivorInfoPanel") && c.gameObject.activeSelf && c is RectTransform r0) { info = r0; break; }
                     if (info != null && gameTab.transform.IsChildOf(info))
                     {
-                        foreach (var g in hiddenInfo) if (g != null) g.SetActive(true);
-                        hiddenInfo.Clear();
+                        RestoreHidden();
                         var chain = new HashSet<Transform>();
                         for (var t = gameTab.transform; t != null && t != info; t = t.parent) chain.Add(t);
                         // lowest edge of the tab row, in the info panel's own space
@@ -879,7 +877,7 @@ namespace RoR2CharacterHue
                                 if (!c.gameObject.activeSelf || c == panel) continue;
                                 var cr = c as RectTransform;
                                 float cy = cr != null ? info.InverseTransformPoint(cr.TransformPoint(cr.rect.center)).y : 0f;
-                                if (cy < tabBottom) { hiddenInfo.Add(c.gameObject); c.gameObject.SetActive(false); }
+                                if (cy < tabBottom) HidePage(c.gameObject);
                             }
                             node = next != null && next != gameTab.transform ? next : null;
                         }
@@ -887,6 +885,8 @@ namespace RoR2CharacterHue
                         if (w > 50 && h > 50)
                         {
                             panel.SetParent(info, false);
+                            var le = panel.GetComponent<LayoutElement>() ?? panel.gameObject.AddComponent<LayoutElement>();
+                            le.ignoreLayout = true;
                             panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
                             panel.pivot = new Vector2(0.5f, 1f);
                             scale = Mathf.Min(w / 660f, h / 840f);
@@ -928,7 +928,26 @@ namespace RoR2CharacterHue
             panel.localScale = new Vector3(scale, scale, 1f);
         }
 
-        private readonly List<GameObject> hiddenInfo = new List<GameObject>();
+        private class Hidden { public CanvasGroup G; public float A; public bool B, Added; }
+        private readonly List<Hidden> hiddenInfo = new List<Hidden>();
+        // hide a page without deactivating it, so the game's layout around it does not reshuffle
+        private void HidePage(GameObject go)
+        {
+            var g = go.GetComponent<CanvasGroup>(); bool added = false;
+            if (g == null) { g = go.AddComponent<CanvasGroup>(); added = true; }
+            hiddenInfo.Add(new Hidden { G = g, A = g.alpha, B = g.blocksRaycasts, Added = added });
+            g.alpha = 0f; g.blocksRaycasts = false;
+        }
+        private void RestoreHidden()
+        {
+            foreach (var h in hiddenInfo)
+            {
+                if (h.G == null) continue;
+                h.G.alpha = h.A; h.G.blocksRaycasts = h.B;
+                if (h.Added) Destroy(h.G);
+            }
+            hiddenInfo.Clear();
+        }
         private static void SetLayer(GameObject go, int layer) { go.layer = layer; foreach (Transform c in go.transform) SetLayer(c.gameObject, layer); }
 
         private static readonly HashSet<string> KeepTypes = new HashSet<string>

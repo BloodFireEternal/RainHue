@@ -601,6 +601,7 @@ namespace RoR2CharacterHue
             private void Pick(UnityEngine.EventSystems.PointerEventData e)
             {
                 if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(Rect, e.position, e.pressEventCamera, out var l)) return;
+                l -= Rect.rect.center; // the rect pivots at its corner, the wheel is centered
                 float hue = Mathf.Repeat(90f - Mathf.Atan2(l.y, l.x) * Mathf.Rad2Deg, 360f);
                 if (OnChange != null) OnChange(Mathf.Clamp(Mathf.RoundToInt(hue), 0, 359));
             }

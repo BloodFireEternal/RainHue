@@ -144,7 +144,7 @@ namespace RoR2CharacterHue
 
         private TintEntry Entry(string id, string label, int defHue)
         {
-            if (AltForm && !id.StartsWith("item_") && !id.StartsWith("ch_hand")) { id = "alt_" + id; label = "Corrupted " + label; }
+            if (false && AltForm && !id.StartsWith("item_") && !id.StartsWith("ch_hand")) { id = "alt_" + id; label = "Corrupted " + label; }
             if (!entries.TryGetValue(id, out var e)) { e = new TintEntry(cfg, Display, label, defHue); entries[id] = e; }
             return e;
         }
@@ -163,6 +163,8 @@ namespace RoR2CharacterHue
             layer = MapLayer(slot, layer);
             var l = Layer(slot, layer);
             if (l.On) return l.Value;
+            // corrupted-form / extra layers share the skill's base layers, so one setting colors everything
+            for (int b = 0; b < 2; b++) { if (b == layer) continue; var bl = Layer(slot, MapLayer(slot, b)); if (bl.On) return bl.Value; }
             var s = Skill(slot);
             if (s.On) return s.Value;
             int f = Follow[slot].Value;

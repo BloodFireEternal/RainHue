@@ -147,7 +147,7 @@ namespace RoR2CharacterHue
 
         private TintEntry Entry(string id, string label, int defHue)
         {
-            if (false && AltForm && !id.StartsWith("item_") && !id.StartsWith("ch_hand")) { id = "alt_" + id; label = "Corrupted " + label; }
+            if (AltForm && Display == "Void Fiend" && !id.StartsWith("item_") && !id.StartsWith("ch_hand")) { id = "alt_" + id; label = "Corrupted " + label; }
             if (!entries.TryGetValue(id, out var e)) { e = new TintEntry(cfg, Display, label, defHue); entries[id] = e; }
             return e;
         }

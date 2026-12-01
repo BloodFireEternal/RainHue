@@ -96,7 +96,7 @@ namespace RoR2CharacterHue
                 {
                     var meBody = Plugin.LocalBody();
                     var meProf = meBody != null ? Plugin.FindProfile(meBody.name) : null;
-                    if (false)
+                    if (meProf != null && meProf.Display == "Void Fiend")
                     {
                         bool alt = Plugin.IsCorrupted(meBody);
                         if (meProf.AltForm != alt) { meProf.AltForm = alt; Plugin.OnProfileChanged(); }
@@ -219,10 +219,10 @@ namespace RoR2CharacterHue
                     Rebuild();
                 });
             }
-            if (false)
+            if (profile.Display == "Void Fiend")
             {
-                MakeButton(content, "NORMAL FORM", 300, 66, 150, 26, 13, !profile.AltForm).onClick.AddListener(() => { profile.AltForm = false; Plugin.OnProfileChanged(); Rebuild(); });
-                MakeButton(content, "CORRUPTED FORM", 458, 66, 168, 26, 13, profile.AltForm).onClick.AddListener(() => { profile.AltForm = true; Plugin.OnProfileChanged(); Rebuild(); });
+                MakeButton(content, "NORMAL FORM", 200, 66, 150, 26, 13, !profile.AltForm).onClick.AddListener(() => { profile.AltForm = false; Plugin.OnProfileChanged(); Rebuild(); });
+                MakeButton(content, "CORRUPTED FORM", 358, 66, 168, 26, 13, profile.AltForm).onClick.AddListener(() => { profile.AltForm = true; Plugin.OnProfileChanged(); Rebuild(); });
             }
             Divider(content, 34, 94, 592);
 

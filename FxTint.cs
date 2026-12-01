@@ -93,6 +93,10 @@ namespace RoR2CharacterHue
         public static int GuessSlot(string rawName)
         {
             string n = rawName.ToLowerInvariant();
+            if (n.Contains("tazer") || n.Contains("taser")) return 1;
+            if (n.Contains("airstrike") || n.Contains("orbital") || n.Contains("hackingbeam")) return 3;
+            if (n.Contains("probe") || n.Contains("supplydrop") || n.Contains("beacon")) return 2;
+            if (n.Contains("captainshotgun") || n.Contains("vulcan") || n.Contains("captainprimary")) return 0;
             if (n.Contains("fmj") || n.Contains("phase")) return 1;
             if (n.Contains("roll") || n.Contains("dash") || n.Contains("slide") || n.Contains("dive")) return 2;
             if (n.Contains("barrage") || n.Contains("grenade") || n.Contains("suppress") || n.Contains("frag") || n.Contains("rain")) return 3;
@@ -206,8 +210,13 @@ namespace RoR2CharacterHue
             if (!owned)
             {
                 // Impact/area effects have no owner. Count them as ours only right after our own skill fired.
-                if (projectile || !Plugin.RecolorUnowned.Value || Time.time - Plugin.LastSlotTime > 1.6f || Plugin.LastSlot < 0) return;
-                body = Plugin.LocalBody();
+                var lb = Plugin.LocalBody();
+                var lp = lb != null ? Plugin.FindProfile(lb.name) : null;
+                string low = raw.ToLowerInvariant();
+                // delayed or ownerless effects (orbital strike, tazer blast) are matched by their own name
+                bool byName = lp != null && FxTint.GuessSlot(raw) >= 0 && (lp.Display == "Captain" && (low.Contains("tazer") || low.Contains("airstrike") || low.Contains("orbital") || low.Contains("captain")));
+                if (!byName && (projectile || !Plugin.RecolorUnowned.Value || Time.time - Plugin.LastSlotTime > 1.6f || Plugin.LastSlot < 0)) return;
+                body = lb;
             }
             if (body != null && !Plugin.IsLocalPlayerBody(body))
             {
@@ -247,7 +256,10 @@ namespace RoR2CharacterHue
             }
             else
             {
-                int slot = recent ? Plugin.LastSlot : FxTint.GuessSlot(raw);
+                int nameSlot = FxTint.GuessSlot(raw);
+                string lraw = raw.ToLowerInvariant();
+                bool strong = lraw.Contains("tazer") || lraw.Contains("taser") || lraw.Contains("airstrike") || lraw.Contains("orbital") || lraw.Contains("probe") || lraw.Contains("supplydrop") || lraw.Contains("vulcan");
+                int slot = strong && nameSlot >= 0 ? nameSlot : (recent ? Plugin.LastSlot : nameSlot);
                 if (slot < 0) slot = 0;
                 int layer = FxTint.GuessLayer(raw, projectile, owned);
                 tint = profile.ResolveFx(slot, layer);

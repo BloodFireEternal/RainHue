@@ -31,7 +31,7 @@ namespace RoR2CharacterHue
             { "REX",        new[] { "Bramble Volley|MPI", "Drill / Seed Burst|PI", "Tangling Growth|AD", "Seed Barrage / Harvest|PAIM" } },
             { "Loader",     new[] { "Knuckleboom|MI", "Grapple Fist|PTIRG", "Charged Gauntlet / Thunderslam|BIA", "M551 Pylon|DAIRG" } },
             { "Acrid",      new[] { "Vicious Wounds|IB", "Neurotoxin|MPI", "Caustic Leap|AI", "Epidemic|PIA" } },
-            { "Captain",    new[] { "Vulcan Shotgun|MTI", "Power Tazer|PI", "Orbital Probe / Supply Beacon|DARG", "Orbital Strike / Beacon|AI" } },
+            { "Captain",    new[] { "Vulcan Shotgun|MTI", "Power Tazer|MPIAT", "Orbital Probe / Supply Beacon|DARG", "Orbital Strike / Beacon|MAIT" } },
             { "Railgunner", new[] { "Pulse Cannon|MTI", "Sniper Rifle|MTI", "Polar Field|AB", "Supercharge / Cryocharge|MTIB" } },
             { "Void Fiend", new[] { "Drown / Suppress|MBI", "Flood / Corrupted Cannon|MPI", "Trespass|BAT", "Corrupted Cannon / Flood|MPA" } },
             { "Seeker",     new[] { "Spirit Punch|MI", "Unseen Hand|PI", "Meditate / Sojourn|BA", "Palm Blast|PAI" } },

@@ -501,6 +501,7 @@ namespace RoR2CharacterHue
         }
 
         // right column: color wheel with saturation and brightness bars (see the layout sketch)
+        private static string copied;
         private static float PX = 392, PW = 234, WS = 170;
 
         private void BuildEditor()
@@ -560,13 +561,34 @@ namespace RoR2CharacterHue
                 Rebuild();
             });
 
+            // copy / paste a color (also goes through the system clipboard as "hue,sat,bright")
+            float cy = ListTop + WS + 78 + 40;
+            MakeButton(content, "COPY", PX, cy, PW / 2 - 3, 32, 14, false).onClick.AddListener(() =>
+            {
+                int hh = e.Hue.Value < 0 ? e.DefaultHue : e.Hue.Value;
+                string s = hh + "," + e.Sat.Value + "," + e.Bright.Value;
+                try { GUIUtility.systemCopyBuffer = s; } catch { }
+                copied = s;
+            });
+            MakeButton(content, "PASTE", PX + PW / 2 + 3, cy, PW / 2 - 3, 32, 14, false).onClick.AddListener(() =>
+            {
+                string s = copied;
+                try { var sys = GUIUtility.systemCopyBuffer; if (!string.IsNullOrEmpty(sys) && sys.Split(',').Length == 3) s = sys; } catch { }
+                if (string.IsNullOrEmpty(s)) return;
+                var parts = s.Split(',');
+                if (parts.Length != 3 || !int.TryParse(parts[0].Trim(), out int ph) || !int.TryParse(parts[1].Trim(), out int ps) || !int.TryParse(parts[2].Trim(), out int pb)) return;
+                e.Hue.Value = Mathf.Clamp(ph, 0, 359); e.Sat.Value = Mathf.Clamp(ps, -100, 100); e.Bright.Value = Mathf.Clamp(pb, -100, 100);
+                changed();
+                Rebuild();
+            });
+
             string help = selKind == Kind.Skill ? "Colors the whole attack. Open its parts below to color them separately; parts without a color follow it."
                 : selKind == Kind.Layer ? "Overrides the attack's color for just this part."
                 : selKind == Kind.All ? "Skills set to follow ALL use this color."
                 : selKind == Kind.Item ? "Colors this item's effects (missiles, on-kill, on-hit)."
                 : selKind == Kind.Channel ? "Colors everything of this kind: effects and models."
                 : "Drag the wheel to pick a color. Wrong piece? See MESHES.";
-            Label(content, help, PX, ListTop + WS + 124, PW, 120, 13, Dim, TextAlignmentOptions.TopLeft);
+            Label(content, help, PX, ListTop + WS + 166, PW, 120, 13, Dim, TextAlignmentOptions.TopLeft);
         }
 
         /// <summary>Tall bar bound to a config entry (-100..100, bottom to top).</summary>

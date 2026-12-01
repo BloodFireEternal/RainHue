@@ -201,7 +201,7 @@ namespace RoR2CharacterHue
         private void Rebuild()
         {
             RowW = Mathf.Round((PanelW - 68f) * (PanelW > 700 ? 0.50f : 0.516f));
-            PX = 34f + RowW + 18f; PW = PanelW - 34f - PX; WS = Mathf.Clamp(PW - 12f, 150f, 280f);
+            PX = 34f + RowW + 18f; PW = PanelW - 34f - PX; WS = Mathf.Clamp(PW - 50f, 140f, 260f);
             scroll = null;
             listRefreshers.Clear();
             for (int i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
@@ -552,6 +552,7 @@ namespace RoR2CharacterHue
 
             // saturation and brightness: tall bars beside the wheel
 
+            VBar("BRI", PX + WS + 14, e.Bright, DarkRamp(), live, changed, () => e.On);
             refreshToggle();
             toggle.onClick.AddListener(() =>
             {

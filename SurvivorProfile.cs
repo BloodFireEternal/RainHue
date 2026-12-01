@@ -24,7 +24,7 @@ namespace RoR2CharacterHue
             { "Commando",   new[] { "Double Tap|MTI", "Phase Round / Blast|MTI", "Tactical Dive / Slide|B", "Suppressive Fire / Frag|MTIPA" } },
             { "Huntress",   new[] { "Strafe / Flurry|MPI", "Laser Glaive|PTI", "Blink / Phase Blink|BA", "Arrow Rain / Ballista|MPAI" } },
             { "Bandit",     new[] { "Burst / Blast|MTI", "Serrated Shiv|PI", "Smoke Bomb|AB", "Lights Out / Desperado|MTI" } },
-            { "MUL-T",      new[] { "Nailgun / Rebar|MPI", "Blast Canister|PIA", "Transport Mode|BA", "Power Mode / Retool|B" } },
+            { "MUL-T",      new[] { "Nailgun / Rebar|MPIRG", "Blast Canister|PIARG", "Transport Mode|BA", "Power Mode / Retool|B" } },
             { "Engineer",   new[] { "Bouncing Grenades|PIA", "Pressure Mines|DAIRG", "Bubble Shield|DBG", "TR12 / TR58 Turret|DMTIRG" } },
             { "Artificer",  new[] { "Flame Bolt / Charged Bolt|MPI", "Nano-Bomb / Lightning|PIA", "Snapfreeze|DA", "Flamethrower / Ion Surge|MTAB" } },
             { "Mercenary",  new[] { "Laser Sword|MIB", "Whirlwind|AB", "Blinding Assault|TB", "Eviscerate|IB" } },
@@ -158,7 +158,13 @@ namespace RoR2CharacterHue
         public TintEntry Layer(int s, int l) => Entry("layer" + s + "_" + l, SlotLabels[s] + " " + LayerLabels[l], 30 + s * 80);
         public TintEntry Item(string itemName) => Entry("item_" + itemName, "Item " + itemName, 300);
 
-        public Tint[] PartTints() => new[] { Part(0).Value, Part(1).Value, Part(2).Value, Part(3).Value };
+        public Tint[] PartTints()
+        {
+            var t = new[] { Part(0).Value, Part(1).Value, Part(2).Value, Part(3).Value };
+            // MUL-T: its lights and glows belong to the attack effects, so they follow the attack color unless set on their own
+            if (Display == "MUL-T" && !Part(2).On) t[2] = ResolveFx(0, 0);
+            return t;
+        }
 
         /// <summary>Color for an attack effect: layer's own color, else the skill's own color, else what the skill follows.</summary>
         public Tint ResolveFx(int slot, int layer)

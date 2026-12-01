@@ -40,6 +40,28 @@ namespace RoR2CharacterHue
                 l.color = HueUtil.SetTint(l.color, t);
         }
 
+        /// <summary>Solid models (canisters, bolts) take the body tint; particles, trails, lights and glows take the effect tint.</summary>
+        public static void ApplyParts(GameObject root, Tint body, Tint fx)
+        {
+            if (root == null) return;
+            if (fx.On) Apply(root, fx);
+            if (!body.On) return;
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+                var mats = r.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (m == null || (m.shader != null && m.shader.name.Contains("/FX/"))) continue;
+                    mats[i] = HueUtil.RecolorMaterial(m, body, fx.On ? fx : Tint.Off, false);
+                    changed = true;
+                }
+                if (changed) r.sharedMaterials = mats;
+            }
+        }
+
         private static Gradient Re(Gradient g, Tint t)
         {
             var o = new Gradient();
@@ -209,6 +231,13 @@ namespace RoR2CharacterHue
                 FxTint.Apply(fx, purpleHand);
                 if (extra != null) FxTint.Apply(extra, purpleHand);
                 if (tint.On) { FxTint.Apply(fx, tint.With(2)); if (extra != null) FxTint.Apply(extra, tint.With(2)); }
+            }
+            else if (profile.Display == "MUL-T" && projectile)
+            {
+                // canisters and bolts keep the body color; their effects use the attack color
+                var bodyT = profile.Layer(Plugin.LastSlot >= 0 ? Plugin.LastSlot : 0, 7).On ? profile.Layer(Plugin.LastSlot >= 0 ? Plugin.LastSlot : 0, 7).Value : profile.Part(3).Value;
+                FxTint.ApplyParts(fx, bodyT, tint);
+                if (extra != null) FxTint.ApplyParts(extra, bodyT, tint);
             }
             else if (tint.On)
             {

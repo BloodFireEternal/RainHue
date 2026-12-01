@@ -128,7 +128,7 @@ namespace RoR2CharacterHue
                 if (menu) { try { TryAddTab(); } catch (Exception te) { LogOnce("tab", te); } }
                 else gameTab = null;
                 if (!menu) paletteStyled = false;
-                paletteButton.gameObject.SetActive(menu && Plugin.ShowPalette.Value && (gameTab == null || open));
+                paletteButton.gameObject.SetActive(menu && (Plugin.External.Value || (Plugin.ShowPalette.Value && (gameTab == null || open))));
                 if (paletteLabel != null) paletteLabel.text = open ? "ARMORY" : "PALETTE";
             }
             catch (Exception e) { LogOnce("menu", e); }
@@ -741,7 +741,7 @@ namespace RoR2CharacterHue
         /// <summary>Adds an ARMORY tab to the right of the game's own tab row (Overview / Loadout) in the lobby.</summary>
         private void TryAddTab()
         {
-            if (gameTab != null) return;
+            if (gameTab != null || Plugin.External.Value) return;
             var csc = FindObjectOfType<CharacterSelectController>();
             if (csc == null) return;
             HGButton loadout = null;
@@ -853,7 +853,7 @@ namespace RoR2CharacterHue
             float scale = 1f;
             try
             {
-                if (Plugin.PlaceInGame.Value && leftPanel != null && leftPanel.gameObject.activeInHierarchy)
+                if (!Plugin.External.Value && Plugin.PlaceInGame.Value && leftPanel != null && leftPanel.gameObject.activeInHierarchy)
                 {
                     // Flip the game's own character-details panel into the armory: same slot, same frame and blur behind it.
                     RectTransform info = null;

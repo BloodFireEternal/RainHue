@@ -13,10 +13,10 @@ namespace RoR2CharacterHue
     {
         public const string Guid = "com.kasai.ror2characterhue";
         public const string Name = "RoR2CharacterHue";
-        public const string Version = "0.15.2";
+        public const string Version = "0.15.3";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> GameStyle, PlaceInGame, ShowPalette;
+        internal static ConfigEntry<bool> GameStyle, PlaceInGame, ShowPalette, External;
         internal static ConfigEntry<bool> DebugFx;
         internal static ConfigEntry<bool> RecolorUnowned;
         internal static readonly List<SurvivorProfile> Profiles = new List<SurvivorProfile>();
@@ -30,6 +30,7 @@ namespace RoR2CharacterHue
                 "Logs every effect/projectile spawned by your survivor so skill matching can be tuned.");
 
             GameStyle = Config.Bind("UI", "Game style buttons", false, "Copy the game's own buttons for the armory. Off = the mod's own look (safer if buttons do not show).");
+            External = Config.Bind("UI", "External mode", false, "On = never touch the game's own UI (no ARMORY tab, no hiding its panel). Only the floating PALETTE button / F8 opens the armory, to the right of the character selector. Use this if another mod edits the same screen.");
             ShowPalette = Config.Bind("UI", "Show palette button", true, "Show the floating PALETTE/ARMORY button (bottom-left). The ARMORY tab beside Loadout and the F8 key work either way.");
             PlaceInGame = Config.Bind("UI", "Place inside game panel", true, "Put the armory inside the game's character panel. Off = a plain overlay at the left edge. F9 switches live.");
             RecolorUnowned = Config.Bind("Effects", "Recolor impact/area effects", true,

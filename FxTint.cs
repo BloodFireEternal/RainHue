@@ -159,6 +159,8 @@ namespace RoR2CharacterHue
             if (body == null || !Plugin.IsLocalPlayerBody(body)) return;
             var profile = Plugin.FindProfile(body.name);
             if (profile == null) return;
+            Tint purpleHand = Tint.Off;
+            if (profile.Display == "Void Fiend") { var he = profile.Channel("hand"); if (he.On) purpleHand = he.Value.With(1); }
             var chan = profile.MatchChannel(raw, out var chDef);
             if (chan != null)
             {
@@ -189,7 +191,14 @@ namespace RoR2CharacterHue
             if (Plugin.DebugFx.Value)
                 Plugin.Log.LogInfo($"[FX] {raw}  owner={body.name}  -> {src}  {(tint.On ? "hue " + tint.Hue : "vanilla")}");
 
-            if (tint.On)
+            if (purpleHand.On)
+            {
+                // Void Fiend: purple parts follow the void in its hand; other colors keep their skill color.
+                FxTint.Apply(fx, purpleHand);
+                if (extra != null) FxTint.Apply(extra, purpleHand);
+                if (tint.On) { FxTint.Apply(fx, tint.With(2)); if (extra != null) FxTint.Apply(extra, tint.With(2)); }
+            }
+            else if (tint.On)
             {
                 FxTint.Apply(fx, tint);
                 if (extra != null) FxTint.Apply(extra, tint);

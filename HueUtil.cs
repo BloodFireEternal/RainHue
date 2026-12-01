@@ -25,11 +25,20 @@ namespace RoR2CharacterHue
         private static readonly Dictionary<(int, long, bool), Texture2D> TexCache = new Dictionary<(int, long, bool), Texture2D>();
         private static readonly Dictionary<(int, long, long, bool), Material> MatCache = new Dictionary<(int, long, long, bool), Material>();
 
+        public static bool IsPurple(float hue01, float s) => s > 0.15f && hue01 > 0.653f && hue01 < 0.93f; // ~235-335 degrees
+        private static bool Pass(Tint t, float hue01, float s)
+        {
+            if (t.Mode == 0) return true;
+            bool p = IsPurple(hue01, s);
+            return t.Mode == 1 ? p : !p;
+        }
+
         /// <summary>Apply a tint to one color. forceSat tints greys too (for glows).</summary>
         public static Color SetTint(Color c, Tint t, bool forceSat = false)
         {
             if (!t.On) return c;
-            Color.RGBToHSV(c, out _, out float s, out float v);
+            Color.RGBToHSV(c, out float h0, out float s, out float v);
+            if (!Pass(t, h0, s)) return c;
             float max = Mathf.Max(c.r, c.g, c.b);
             if (s < MinSaturation && !forceSat) return c;
             if (forceSat) s = Mathf.Max(s, 0.85f);
@@ -67,9 +76,10 @@ namespace RoR2CharacterHue
             for (int i = 0; i < px.Length; i++)
             {
                 var p = px[i];
-                Color.RGBToHSV(p, out _, out float s, out float v);
+                Color.RGBToHSV(p, out float ph, out float s, out float v);
                 if (v < MinValue) continue;
                 if (s < MinSaturation && !glow) continue;
+                if (!Pass(t, ph, s)) continue;
                 if (glow) s = Mathf.Max(s, 0.85f);
                 Color o = Color.HSVToRGB(h01, Mathf.Clamp01(s * sMul), Mathf.Clamp01(v * vMul), false);
                 px[i] = new Color32((byte)(o.r * 255f + .5f), (byte)(o.g * 255f + .5f), (byte)(o.b * 255f + .5f), p.a);
@@ -149,9 +159,9 @@ namespace RoR2CharacterHue
             return r;
         }
 
-        private static Texture2D SplitTexture(Texture main, Texture em, Tint suit, Tint bubble, Tint glow)
+        private static Texture2D SplitTexture(Texture main, Texture em, Tint suit, Tint bubble, Tint glow, Tint purple)
         {
-            var key = (main.GetInstanceID(), suit.Key, bubble.Key, glow.Key, em != null ? em.GetInstanceID() : 0);
+            var key = (main.GetInstanceID(), suit.Key, bubble.Key, glow.Key * 31 + purple.Key, em != null ? em.GetInstanceID() : 0);
             if (SplitTex.TryGetValue(key, out var c) && c != null) return c;
             var px = ReadPixels(main, out int w, out int h);
             Color32[] ep = null; int ew = 0, eh = 0;
@@ -164,10 +174,12 @@ namespace RoR2CharacterHue
                 if (v < MinValue) continue;
                 Tint t; bool force = false; float floorS = 0f;
                 bool light = false;
+                if (purple.On && IsPurple(hh, s)) { t = purple; goto paint; }
                 if (ep != null) { var e = ep[((i / w) * eh / h) * ew + (i % w) * ew / w]; light = Mathf.Max(e.r, e.g, e.b) > 60; }
                 if (light) { if (!glow.On) continue; t = glow; force = true; }
                 else if (IsBubblePixel(hh, s, v)) { if (!bubble.On) continue; t = bubble; floorS = 0.45f; }
                 else { if (!suit.On) continue; if (s < MinSaturation) continue; t = suit; }
+                paint:
                 if (force) s = Mathf.Max(s, 0.85f);
                 s = Mathf.Max(s, floorS);
                 Color o = Color.HSVToRGB(Mathf.Repeat(t.Hue, 360f) / 360f, Mathf.Clamp01(s * (1f + t.Sat / 100f)), Mathf.Clamp01(v * (1f + t.Bright / 100f)), false);
@@ -181,20 +193,25 @@ namespace RoR2CharacterHue
         }
 
         /// <summary>Recolor a body material region by region: suit pixels, bubble (helmet) pixels and emission-lit pixels.</summary>
-        public static Material RecolorMaterialSplit(Material src, Tint suit, Tint bubble, Tint glow)
+        public static Material RecolorMaterialSplit(Material src, Tint suit, Tint bubble, Tint glow, Tint? purpleIn = null)
         {
-            if (src == null || (!suit.On && !bubble.On && !glow.On)) return src;
-            var key = (src.GetInstanceID(), suit.Key, bubble.Key, glow.Key);
+            Tint purple = purpleIn ?? Tint.Off;
+            if (src == null || (!suit.On && !bubble.On && !glow.On && !purple.On)) return src;
+            var key = (src.GetInstanceID(), suit.Key, bubble.Key, glow.Key * 31 + purple.Key);
             if (SplitMat.TryGetValue(key, out var cached) && cached != null) return cached;
             var m = new Material(src) { name = src.name + "_vanity" };
-            if (suit.On)
+            if (suit.On || purple.On)
                 foreach (var p in MainColorProps)
-                    if (m.HasProperty(p)) m.SetColor(p, SetTint(m.GetColor(p), suit));
+                    if (m.HasProperty(p))
+                    {
+                        var oc = m.GetColor(p); Color.RGBToHSV(oc, out float oh, out float os, out _);
+                        m.SetColor(p, purple.On && IsPurple(oh, os) ? SetTint(oc, purple) : SetTint(oc, suit));
+                    }
             var main = FirstTex(m, MainTexProps);
             var em = FirstTex(m, EmTexProps);
             if (main != null && main.width >= 2)
                 foreach (var p in MainTexProps)
-                    if (m.HasProperty(p) && m.GetTexture(p) == main) { m.SetTexture(p, SplitTexture(main, em, suit, bubble, glow)); break; }
+                    if (m.HasProperty(p) && m.GetTexture(p) == main) { m.SetTexture(p, SplitTexture(main, em, suit, bubble, glow, purple)); break; }
             if (glow.On)
             {
                 foreach (var p in EmColorProps)

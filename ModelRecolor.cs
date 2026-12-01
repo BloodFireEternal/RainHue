@@ -67,7 +67,14 @@ namespace RoR2CharacterHue
                 Tint main = tints[(int)part];
                 bool fxMat = orig[i].shader != null && orig[i].shader.name.Contains("/FX/");
                 Material mat;
-                if (part == Part.Suit && !fxMat)
+                var handE = profile.Display == "Void Fiend" ? profile.Channel("hand") : null;
+                bool purpleLink = handE != null && handE.On && !fxMat;
+                if (purpleLink)
+                {
+                    // Void Fiend: every purple value follows the color of the void in its hand.
+                    mat = HueUtil.RecolorMaterialSplit(orig[i], main.On ? main.With(2) : Tint.Off, part == Part.Suit ? tints[(int)Part.Bubble] : Tint.Off, glow, handE.Value.With(1));
+                }
+                else if (part == Part.Suit && !fxMat)
                 {
                     // Suit-class bodies are split by region: helmet pixels -> Bubble, emission-lit pixels -> Lights.
                     var an = HueUtil.Analyze(orig[i]);

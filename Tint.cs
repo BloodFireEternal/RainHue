@@ -6,10 +6,13 @@ namespace RoR2CharacterHue
     internal struct Tint
     {
         public int Hue, Sat, Bright;
-        public Tint(int hue, int sat, int bright) { Hue = hue; Sat = sat; Bright = bright; }
+        /// <summary>0 = every color, 1 = only purple colors (Void Fiend's void), 2 = everything except purple.</summary>
+        public int Mode;
+        public Tint(int hue, int sat, int bright, int mode = 0) { Hue = hue; Sat = sat; Bright = bright; Mode = mode; }
+        public Tint With(int mode) { var t = this; t.Mode = mode; return t; }
         public bool On => Hue >= 0;
         public static readonly Tint Off = new Tint(-1, 0, 0);
-        public long Key => On ? (Hue + 1L) * 1000000L + (Sat + 100) * 1000L + (Bright + 100) : 0L;
+        public long Key => On ? (Hue + 1L) * 1000000L + (Sat + 100) * 1000L + (Bright + 100) + Mode * 100000000000L : 0L;
     }
 
     /// <summary>One saved, editable color (hue + saturation + brightness). Config entries are created on first use.</summary>

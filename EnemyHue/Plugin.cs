@@ -22,7 +22,7 @@ namespace RoR2EnemyHue
     {
         public const string Guid = "com.kasai.ror2enemyhue";
         public const string Name = "RoR2EnemyHue";
-        public const string Version = "0.5.1";
+        public const string Version = "0.5.2";
 
         internal static ManualLogSource Log;
         internal static Plugin Instance;

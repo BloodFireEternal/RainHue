@@ -27,14 +27,24 @@ namespace RoR2EnemyHue
             catch { }
         }
 
-        private static System.Reflection.FieldInfo ghostField; private static bool ghostLooked;
-        private static System.Reflection.FieldInfo GhostField()
+        private static System.Reflection.PropertyInfo ghostProp; private static System.Reflection.FieldInfo ghostField; private static bool ghostLooked;
+        private static GameObject GetGhost(ProjectileController pc)
         {
-            if (ghostLooked) return ghostField;
-            ghostLooked = true;
-            foreach (var f in typeof(ProjectileController).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
-                if (typeof(Component).IsAssignableFrom(f.FieldType) && f.Name.ToLowerInvariant().Contains("ghost") && !f.Name.ToLowerInvariant().Contains("prefab")) { ghostField = f; break; }
-            return ghostField;
+            if (!ghostLooked)
+            {
+                ghostLooked = true;
+                const System.Reflection.BindingFlags fl = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+                ghostProp = typeof(ProjectileController).GetProperty("ghost", fl);
+                if (ghostProp == null) ghostField = typeof(ProjectileController).GetField("ghost", fl);
+            }
+            try
+            {
+                object v = ghostProp != null ? ghostProp.GetValue(pc, null) : ghostField != null ? ghostField.GetValue(pc) : null;
+                if (v is Component c && c != null) return c.gameObject;
+                if (v is GameObject g && g != null) return g;
+            }
+            catch { }
+            return null;
         }
 
         [HarmonyPatch(typeof(ProjectileController), "Start")]
@@ -50,8 +60,8 @@ namespace RoR2EnemyHue
                 Tint t = p.FxTintFor(body);
                 if (!t.On) return;
                 FxTint.Apply(__instance.gameObject, t);
-                var f = GhostField();
-                if (f != null && f.GetValue(__instance) is Component c && c != null) FxTint.Apply(c.gameObject, t);
+                var gh = GetGhost(__instance);
+                if (gh != null) FxTint.Apply(gh, t);
                 p.LogFx(__instance.gameObject.name.Replace("(Clone)", ""), body, t);
             }
             catch { }

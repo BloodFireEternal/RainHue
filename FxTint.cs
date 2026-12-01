@@ -130,15 +130,49 @@ namespace RoR2CharacterHue
             Handle(body, __instance.gameObject, null, false);
         }
 
-        private static System.Reflection.FieldInfo ghostField; private static bool ghostLooked;
-        internal static System.Reflection.FieldInfo GhostField()
+        private static System.Reflection.PropertyInfo ghostProp; private static System.Reflection.FieldInfo ghostField; private static bool ghostLooked;
+        /// <summary>The spawned ghost (the visible flying model) of a projectile; a property or a field depending on the game version.</summary>
+        internal static GameObject GetGhost(ProjectileController pc)
         {
-            if (ghostLooked) return ghostField;
-            ghostLooked = true;
-            foreach (var f in typeof(ProjectileController).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
-                if (typeof(Component).IsAssignableFrom(f.FieldType) && f.Name.ToLowerInvariant().Contains("ghost") && !f.Name.ToLowerInvariant().Contains("prefab")) { ghostField = f; break; }
-            Plugin.Log.LogInfo("[Diag] projectile ghost field: " + (ghostField != null ? ghostField.Name : "none (ghost trails not recolored)"));
-            return ghostField;
+            if (!ghostLooked)
+            {
+                ghostLooked = true;
+                const System.Reflection.BindingFlags fl = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+                ghostProp = typeof(ProjectileController).GetProperty("ghost", fl);
+                if (ghostProp == null) ghostField = typeof(ProjectileController).GetField("ghost", fl);
+                Plugin.Log.LogInfo("[Diag] projectile ghost: " + (ghostProp != null ? "property" : ghostField != null ? "field" : "not found (using the ghost hook only)"));
+            }
+            try
+            {
+                object v = ghostProp != null ? ghostProp.GetValue(pc, null) : ghostField != null ? ghostField.GetValue(pc) : null;
+                if (v is Component c && c != null) return c.gameObject;
+                if (v is GameObject g && g != null) return g;
+            }
+            catch { }
+            return null;
+        }
+
+        private static System.Reflection.FieldInfo authField, predField; private static bool ghostCtlLooked;
+        [HarmonyPatch(typeof(ProjectileGhostController), "Start")]
+        [HarmonyPostfix]
+        private static void GhostStart(ProjectileGhostController __instance)
+        {
+            try
+            {
+                if (!ghostCtlLooked)
+                {
+                    ghostCtlLooked = true;
+                    const System.Reflection.BindingFlags fl = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+                    authField = typeof(ProjectileGhostController).GetField("authorityTransform", fl);
+                    predField = typeof(ProjectileGhostController).GetField("predictionTransform", fl);
+                }
+                var tr = (authField != null ? authField.GetValue(__instance) as Transform : null) ?? (predField != null ? predField.GetValue(__instance) as Transform : null);
+                var pc = tr != null ? tr.GetComponent<ProjectileController>() : null;
+                if (pc == null || pc.owner == null) return;
+                var body = pc.owner.GetComponent<CharacterBody>();
+                Handle(body, __instance.gameObject, null, true);
+            }
+            catch { }
         }
 
         [HarmonyPatch(typeof(ProjectileController), "Start")]
@@ -146,9 +180,7 @@ namespace RoR2CharacterHue
         private static void ProjectileStart(ProjectileController __instance)
         {
             var body = __instance.owner != null ? __instance.owner.GetComponent<CharacterBody>() : null;
-            GameObject ghost = null;
-            var f = GhostField();
-            if (f != null && f.GetValue(__instance) is Component c && c != null) ghost = c.gameObject;
+            GameObject ghost = GetGhost(__instance);
             Handle(body, __instance.gameObject, ghost, true);
         }
 

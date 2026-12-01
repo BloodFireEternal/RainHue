@@ -28,7 +28,7 @@ namespace RoR2CharacterHue
             {
                 if (sh.GetPropertyType(i) != UnityEngine.Rendering.ShaderPropertyType.Color) continue;
                 string pn = sh.GetPropertyName(i); string l = pn.ToLowerInvariant();
-                if (l.Contains("em") && !l.Contains("remap") || l.Contains("glow") || l.Contains("rim") || l.Contains("fresnel")) yield return pn;
+                if ((l.Contains("emcolor") || l.Contains("emission") || l.Contains("emissive") || l == "_em") || l.Contains("glow") || l.Contains("rim") || l.Contains("fresnel")) yield return pn;
             }
         }
         private static readonly string[] MainTexProps = { "_MainTex" };
@@ -95,7 +95,7 @@ namespace RoR2CharacterHue
                 if (v < MinValue) continue;
                 if (s < MinSaturation && !glow) continue;
                 if (!Pass(t, ph, s)) continue;
-                if (glow) s = Mathf.Max(s, 0.85f);
+                if (glow) s = Mathf.Lerp(s, Mathf.Max(s, 0.85f), Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.10f, 0.40f, v))); // dim backing pixels are not pushed to full color (no visible rectangles)
                 Color o = Color.HSVToRGB(h01, Mathf.Clamp01(s * sMul), Mathf.Clamp01(v * vMul), false);
                 px[i] = new Color32((byte)(o.r * 255f + .5f), (byte)(o.g * 255f + .5f), (byte)(o.b * 255f + .5f), p.a);
             }

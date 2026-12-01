@@ -74,11 +74,11 @@ namespace RoR2CharacterHue
 
         private void LateUpdate()
         {
-            if (Time.unscaledTime < nextIcons) return;
-            nextIcons = Time.unscaledTime + 0.25f;
+            if (Time.unscaledTime < nextApply) return;
+            nextApply = Time.unscaledTime + 0.25f;
             foreach (var ic in icons) if (ic != null) IconPatches.Apply(ic);
         }
-        private float nextIcons;
+        private float nextApply;
 
         private void Update()
         {

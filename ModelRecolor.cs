@@ -215,6 +215,12 @@ namespace RoR2CharacterHue
                 var tokens = new List<string>();
                 foreach (var n in names) foreach (var w in SurvivorProfile.WordSplit.Split(n)) if (w.Length > 0) tokens.Add(w.ToLowerInvariant());
                 var arr = tokens.ToArray();
+                if (profile.Display == "Void Fiend" && tokens.Exists(x => x.StartsWith("corrupt") && x != "corruption"))
+                {
+                    var ce = profile.CorruptEntry(); int cid = ps.GetInstanceID();
+                    if (ce.On && !(HandFx.TryGetValue(cid, out long ck) && ck == ce.Value.Key)) { HandFx[cid] = ce.Value.Key; FxTint.Apply(ps.gameObject, ce.Value); }
+                    continue;
+                }
                 foreach (var c in chans)
                 {
                     if (c.Id == "drones" || c.Id == "turrets" || !c.Matches(arr)) continue;
@@ -243,6 +249,12 @@ namespace RoR2CharacterHue
                 var tokens = new List<string>();
                 foreach (var n in names) foreach (var w in SurvivorProfile.WordSplit.Split(n)) if (w.Length > 0) tokens.Add(w.ToLowerInvariant());
                 var arr = tokens.ToArray();
+                if (profile.Display == "Void Fiend" && tokens.Exists(x => x.StartsWith("corrupt") && x != "corruption"))
+                {
+                    var ce = profile.CorruptEntry(); int cid = r.GetInstanceID();
+                    if (ce.On && !(HandFx.TryGetValue(cid, out long ck) && ck == ce.Value.Key)) { HandFx[cid] = ce.Value.Key; FxTint.Apply(r.gameObject, ce.Value); }
+                    continue;
+                }
                 foreach (var c in chans)
                 {
                     if (c.Id == "drones" || c.Id == "turrets" || !c.Matches(arr)) continue;

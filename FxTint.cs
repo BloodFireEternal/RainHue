@@ -234,6 +234,18 @@ namespace RoR2CharacterHue
             if (body == null || !Plugin.IsLocalPlayerBody(body)) return;
             var profile = Plugin.FindProfile(body.name);
             if (profile == null) return;
+            if (profile.Display == "Void Fiend")
+            {
+                bool cor = Plugin.IsCorrupted(body);
+                if (profile.AltForm != cor) profile.AltForm = cor; // follow the form at once, not at the UI's pace
+                if (raw.ToLowerInvariant().Contains("corrupt"))
+                {
+                    var ce = profile.CorruptEntry();
+                    if (Plugin.DebugFx.Value) Plugin.Log.LogInfo($"[FX] {raw}  owner={body.name}  -> corrupted form  {(ce.On ? "hue " + ce.Hue.Value : "vanilla")}");
+                    if (ce.On) { FxTint.Apply(fx, ce.Value); if (extra != null) FxTint.Apply(extra, ce.Value); }
+                    return;
+                }
+            }
             Tint purpleHand = Tint.Off;
             if (profile.Display == "Void Fiend") { var he = profile.Channel("hand"); if (he.On) purpleHand = he.Value.With(1); }
             var chan = profile.MatchChannel(raw, out var chDef);

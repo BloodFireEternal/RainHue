@@ -149,6 +149,7 @@ namespace RoR2CharacterHue
             BuildPanel();
             PlacePanel();
             open = true;
+            if (paletteLabel != null) paletteLabel.text = "ARMORY";
             panel.gameObject.SetActive(true);
             Rebuild();
             paletteButton.SetAsLastSibling();
@@ -157,9 +158,10 @@ namespace RoR2CharacterHue
         private void Close()
         {
             open = false;
+            if (paletteLabel != null) paletteLabel.text = "PALETTE";
             if (panel != null) panel.gameObject.SetActive(false);
-            if (leftGroup != null) { leftGroup.alpha = leftAlpha; leftGroup.blocksRaycasts = true; leftGroup.interactable = true; }
-            leftGroup = null;
+            foreach (var g in hiddenInfo) if (g != null) g.SetActive(true);
+            hiddenInfo.Clear();
             try { Plugin.Instance.Config.Save(); } catch { }
         }
 
@@ -230,7 +232,6 @@ namespace RoR2CharacterHue
                 profile.Reset(); Plugin.OnProfileChanged(); Rebuild();
             });
             try { BuildPresetBar(); } catch (Exception e) { Plugin.Log.LogError("[UI] preset bar failed: " + e); }
-            MakeButton(content, "CLOSE", 548, 796, 78, 34, 14, false).onClick.AddListener(Close);
         }
 
         // ---------------------------------------------------------------- saved color profiles
@@ -463,13 +464,7 @@ namespace RoR2CharacterHue
             // skill entries: what the attack follows when it has no color of its own
             if (selKind == Kind.Skill)
             {
-                Label(content, "WHEN NOT CHANGED, FOLLOW", 34, 704, 300, 22, 14, Dim, TextAlignmentOptions.Left);
-                for (int i = 0; i < FollowNames.Length; i++)
-                {
-                    int val = i, slot = selA;
-                    MakeButton(content, FollowNames[i], 34 + i * 99, 730, 94, 40, 13, profile.Follow[slot].Value == i)
-                        .onClick.AddListener(() => { profile.Follow[slot].Value = val; Plugin.OnProfileChanged(); Rebuild(); });
-                }
+                Label(content, "Attacks without their own color follow your body colors. Set one above to override.", 34, 710, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
             }
             else if (selKind == Kind.Layer)
                 Label(content, "Overrides the skill's color for just this part of the attack.", 34, 710, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
@@ -673,34 +668,36 @@ namespace RoR2CharacterHue
             float scale = 1f;
             try
             {
-                if (Plugin.PlaceInGame.Value && leftPanel != null && leftPanel.gameObject.activeInHierarchy && leftPanel.parent is RectTransform parent)
+                if (Plugin.PlaceInGame.Value && leftPanel != null && leftPanel.gameObject.activeInHierarchy)
                 {
-                    // Live INSIDE the game's own canvas, in the slot of its character panel, so it scales, sorts and
-                    // behaves like the rest of the selection UI.
-                    var c = new Vector3[4];
-                    leftPanel.GetWorldCorners(c); // 0 bottom-left, 1 top-left, 2 top-right, 3 bottom-right
-                    Vector3 tl = parent.InverseTransformPoint(c[1]), br = parent.InverseTransformPoint(c[3]);
-                    float w = br.x - tl.x, h = tl.y - br.y;
-                    if (w > 50 && h > 50)
+                    // Flip the game's own character-details panel into the armory: same slot, same frame and blur behind it.
+                    RectTransform info = null;
+                    foreach (Transform c in leftPanel)
+                        if (c.name.StartsWith("SurvivorInfoPanel") && c.gameObject.activeSelf && c is RectTransform r0) { info = r0; break; }
+                    if (info != null)
                     {
-                        panel.SetParent(parent, false);
-                        panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
-                        panel.pivot = new Vector2(0, 1);
-                        panel.anchoredPosition = new Vector2(tl.x - parent.rect.center.x, tl.y - parent.rect.center.y);
-                        scale = Mathf.Min(w / 660f, h / 840f);
-                        panel.SetAsLastSibling();
-                        SetLayer(panel.gameObject, parent.gameObject.layer);
-
-                        leftGroup = leftPanel.GetComponent<CanvasGroup>() ?? leftPanel.gameObject.AddComponent<CanvasGroup>();
-                        leftAlpha = leftGroup.alpha;
-                        leftGroup.alpha = 0f; leftGroup.blocksRaycasts = false; leftGroup.interactable = false;
-
-                        var src = leftPanel.GetComponent<Image>();
-                        var dst = panel.GetComponent<Image>();
-                        if (src != null && src.sprite != null && dst != null) { dst.sprite = src.sprite; dst.type = src.type; dst.color = new Color(src.color.r, src.color.g, src.color.b, Mathf.Max(0.97f, src.color.a)); }
-                        panel.localScale = new Vector3(scale, scale, 1f);
-                        Plugin.Log.LogInfo("[UI] armory placed inside " + parent.name + " over " + leftPanel.name + " scale " + scale.ToString("0.00"));
-                        return;
+                        var c4 = new Vector3[4];
+                        info.GetWorldCorners(c4);
+                        Vector3 tl = leftPanel.InverseTransformPoint(c4[1]), br = leftPanel.InverseTransformPoint(c4[3]);
+                        float w = br.x - tl.x, h = tl.y - br.y;
+                        if (w > 50 && h > 50)
+                        {
+                            hiddenInfo.Clear();
+                            foreach (Transform c in leftPanel)
+                                if (c.name.StartsWith("SurvivorInfoPanel") && c.gameObject.activeSelf) { hiddenInfo.Add(c.gameObject); c.gameObject.SetActive(false); }
+                            panel.SetParent(leftPanel, false);
+                            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
+                            panel.pivot = new Vector2(0, 1);
+                            panel.anchoredPosition = new Vector2(tl.x - leftPanel.rect.center.x, tl.y - leftPanel.rect.center.y);
+                            scale = Mathf.Min(w / 660f, h / 840f);
+                            panel.SetAsLastSibling();
+                            SetLayer(panel.gameObject, leftPanel.gameObject.layer);
+                            var dst = panel.GetComponent<Image>();
+                            if (dst != null) dst.color = new Color(0.03f, 0.04f, 0.06f, 0.55f);
+                            panel.localScale = new Vector3(scale, scale, 1f);
+                            Plugin.Log.LogInfo("[UI] armory flipped into " + info.name + " slot, scale " + scale.ToString("0.00"));
+                            return;
+                        }
                     }
                 }
             }
@@ -712,6 +709,7 @@ namespace RoR2CharacterHue
             panel.localScale = new Vector3(scale, scale, 1f);
         }
 
+        private readonly List<GameObject> hiddenInfo = new List<GameObject>();
         private static void SetLayer(GameObject go, int layer) { go.layer = layer; foreach (Transform c in go.transform) SetLayer(c.gameObject, layer); }
 
         private static readonly HashSet<string> KeepTypes = new HashSet<string>

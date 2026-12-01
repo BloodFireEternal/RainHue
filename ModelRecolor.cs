@@ -68,7 +68,7 @@ namespace RoR2CharacterHue
                 bool fxMat = orig[i].shader != null && orig[i].shader.name.Contains("/FX/");
                 Material mat;
                 var handE = profile.Display == "Void Fiend" ? profile.Channel("hand") : null;
-                bool purpleLink = handE != null && handE.On && !fxMat;
+                bool purpleLink = false; // the black hole keeps its own color; it must not recolor the body
                 if (purpleLink)
                 {
                     // Void Fiend: every purple value follows the color of the void in its hand.
@@ -206,7 +206,12 @@ namespace RoR2CharacterHue
                 if (ps == null) continue;
                 // name of the effect plus its parents up to the model (e.g. MuzzleLeft/FireHand/Flames)
                 var names = new List<string>();
-                for (var t = ps.transform; t != null && t != model.transform; t = t.parent) names.Add(t.name);
+                for (var t = ps.transform; t != null && t != model.transform; t = t.parent)
+                {
+                    string tn = t.name;
+                    if (tn == "Hand" || tn == "ROOT" || tn == "base" || tn.EndsWith("Armature") || tn.StartsWith("Forearm") || tn.StartsWith("Upperarm") || tn.StartsWith("Shoulder") || tn == "Chest" || tn == "Stomach") break; // bones are not effect names
+                    names.Add(tn);
+                }
                 var tokens = new List<string>();
                 foreach (var n in names) foreach (var w in SurvivorProfile.WordSplit.Split(n)) if (w.Length > 0) tokens.Add(w.ToLowerInvariant());
                 var arr = tokens.ToArray();

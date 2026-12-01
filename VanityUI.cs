@@ -18,13 +18,13 @@ namespace RoR2CharacterHue
     internal class VanityUI : MonoBehaviour
     {
         // ---- RoR2-style palette ----
-        private static readonly Color PanelBg = new Color(0.04f, 0.055f, 0.08f, 0.94f);
-        private static readonly Color Outline = new Color(0.72f, 0.84f, 0.96f, 0.45f);
-        private static readonly Color Accent = new Color(0.80f, 0.92f, 1.00f, 1f);
-        private static readonly Color Dim = new Color(0.60f, 0.68f, 0.78f, 1f);
-        private static readonly Color BtnBg = new Color(0.11f, 0.15f, 0.20f, 0.96f);
-        private static readonly Color BtnSel = new Color(0.62f, 0.78f, 0.94f, 0.98f);
-        private static readonly Color Ink = new Color(0.04f, 0.06f, 0.09f, 1f);
+        private static readonly Color PanelBg = new Color(0.05f, 0.06f, 0.07f, 0.42f);
+        private static readonly Color Outline = new Color(0.82f, 0.84f, 0.87f, 0.60f);
+        private static readonly Color Accent = new Color(0.95f, 0.96f, 0.98f, 1f);
+        private static readonly Color Dim = new Color(0.68f, 0.71f, 0.75f, 1f);
+        private static readonly Color BtnBg = new Color(0.10f, 0.11f, 0.13f, 0.55f);
+        private static readonly Color BtnSel = new Color(0.88f, 0.90f, 0.93f, 0.92f);
+        private static readonly Color Ink = new Color(0.07f, 0.08f, 0.10f, 1f);
 
         private enum Kind { Part, All, Skill, Layer, Item, Channel }
         private static readonly string[] FollowNames = { "OFF", "SUIT", "BUBBLE", "LIGHTS", "WEAPONS", "ALL" };
@@ -125,8 +125,10 @@ namespace RoR2CharacterHue
                     if (now != null && now != profile) { profile = now; selKind = Kind.Part; selA = 0; Rebuild(); }
                 }
                 if (menu && !paletteStyled) { paletteStyled = true; CaptureStyle(); RestylePalette(); }
+                if (menu) { try { TryAddTab(); } catch (Exception te) { LogOnce("tab", te); } }
+                else gameTab = null;
                 if (!menu) paletteStyled = false;
-                paletteButton.gameObject.SetActive(menu);
+                paletteButton.gameObject.SetActive(menu && gameTab == null);
                 if (paletteLabel != null) paletteLabel.text = open ? "ARMORY" : "PALETTE";
             }
             catch (Exception e) { LogOnce("menu", e); }
@@ -188,7 +190,7 @@ namespace RoR2CharacterHue
             panel.pivot = new Vector2(0, 1);
             panel.anchoredPosition = new Vector2(30, -20);
             panel.sizeDelta = new Vector2(660, 840);
-            panel.gameObject.AddComponent<Image>().color = new Color(0.03f, 0.04f, 0.06f, 0.99f);
+            panel.gameObject.AddComponent<Image>().color = new Color(0.05f, 0.06f, 0.07f, 0.80f);
             Frame(panel);
             var stripe = NewRect("stripe", panel); Place(stripe, 0, 0, 6, 840); stripe.gameObject.AddComponent<Image>().color = Accent;
             content = NewRect("content", panel);
@@ -733,6 +735,62 @@ namespace RoR2CharacterHue
 
         private bool styleDumped, paletteStyled;
 
+        private Button gameTab;
+        private bool treeDumped;
+
+        /// <summary>Adds an ARMORY tab to the right of the game's own tab row (Overview / Loadout) in the lobby.</summary>
+        private void TryAddTab()
+        {
+            if (gameTab != null) return;
+            var csc = FindObjectOfType<CharacterSelectController>();
+            if (csc == null) return;
+            HGButton loadout = null;
+            foreach (var b in csc.GetComponentsInChildren<HGButton>(true))
+            {
+                if (b.transform.IsChildOf(transform)) continue;
+                var tx = b.GetComponentInChildren<TMP_Text>(true);
+                string s = ((tx != null ? tx.text : "") + " " + b.name).ToLowerInvariant();
+                if (s.Contains("loadout") || s.Contains("skills")) { loadout = b; break; }
+            }
+            if (!treeDumped)
+            {
+                treeDumped = true;
+                foreach (var t in csc.GetComponentsInChildren<RectTransform>(true))
+                {
+                    int d = 0; for (var p = t; p != csc.transform && p != null; p = p.parent as RectTransform) d++;
+                    var hb = t.GetComponent<HGButton>();
+                    if (d <= 5 && (hb != null || d <= 3)) Plugin.Log.LogInfo("[UI] tree " + new string(' ', d) + t.name + (hb != null ? " [HGButton '" + (t.GetComponentInChildren<TMP_Text>(true) != null ? t.GetComponentInChildren<TMP_Text>(true).text : "") + "']" : ""));
+                }
+                Plugin.Log.LogInfo("[UI] loadout tab: " + (loadout != null ? loadout.name : "not found"));
+            }
+            if (loadout == null || !loadout.gameObject.activeInHierarchy) return;
+
+            var src = (RectTransform)loadout.transform;
+            var go = Instantiate(loadout.gameObject, src.parent, false);
+            go.name = "ArmoryTab";
+            foreach (var c in go.GetComponentsInChildren<Component>(true))
+                if (c != null && !KeepTypes.Contains(c.GetType().Name)) Destroy(c);
+            var btn = go.GetComponent<Button>();
+            if (btn == null) { Destroy(go); return; }
+            btn.onClick = new Button.ButtonClickedEvent();
+            btn.interactable = true;
+            var lab = go.GetComponentInChildren<TMP_Text>(true);
+            if (lab != null) lab.text = "ARMORY";
+            var rt = (RectTransform)go.transform;
+            go.transform.SetSiblingIndex(src.GetSiblingIndex() + 1);
+            if (src.parent.GetComponent<LayoutGroup>() == null)
+                rt.anchoredPosition = src.anchoredPosition + new Vector2((src.rect.width + 6f) * (src.lossyScale.x != 0 ? 1f : 1f), 0f);
+            btn.onClick.AddListener(() => { if (!open) Open(); });
+            // the game's other tabs bring its pages back
+            foreach (Transform sib in src.parent)
+            {
+                var other = sib.GetComponent<HGButton>();
+                if (other != null && other.gameObject != go) other.onClick.AddListener(() => { if (open) Close(); });
+            }
+            gameTab = btn;
+            Plugin.Log.LogInfo("[UI] ARMORY tab added next to " + loadout.name);
+        }
+
         private void RestylePalette()
         {
             if (template == null) return;
@@ -820,7 +878,7 @@ namespace RoR2CharacterHue
                             panel.SetAsLastSibling();
                             SetLayer(panel.gameObject, leftPanel.gameObject.layer);
                             var dst = panel.GetComponent<Image>();
-                            if (dst != null) dst.color = new Color(0.03f, 0.04f, 0.06f, 0.55f);
+                            if (dst != null) dst.color = PanelBg;
                             panel.localScale = new Vector3(scale, scale, 1f);
                             Plugin.Log.LogInfo("[UI] armory flipped into " + info.name + " slot, scale " + scale.ToString("0.00"));
                             return;

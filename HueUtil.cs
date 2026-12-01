@@ -18,7 +18,19 @@ namespace RoR2CharacterHue
         public static float MinValue = 0.08f;
 
         private static readonly string[] MainColorProps = { "_Color", "_TintColor", "_RimColor", "_Tint", "_FresnelColor" };
-        private static readonly string[] EmColorProps = { "_EmColor", "_EmissionColor" };
+        private static readonly string[] EmColorProps = { "_EmColor", "_EmissionColor", "_GlowColor", "_EmissiveColor", "_FresnelColor", "_RimColor" };
+        /// <summary>Every color property on the shader whose name says glow, emission, rim or fresnel (Wolfo-style: catches custom weapon shaders).</summary>
+        internal static IEnumerable<string> GlowColorProps(Material m)
+        {
+            var sh = m.shader; if (sh == null) yield break;
+            int n = sh.GetPropertyCount();
+            for (int i = 0; i < n; i++)
+            {
+                if (sh.GetPropertyType(i) != UnityEngine.Rendering.ShaderPropertyType.Color) continue;
+                string pn = sh.GetPropertyName(i); string l = pn.ToLowerInvariant();
+                if (l.Contains("em") && !l.Contains("remap") || l.Contains("glow") || l.Contains("rim") || l.Contains("fresnel")) yield return pn;
+            }
+        }
         private static readonly string[] MainTexProps = { "_MainTex" };
         private static readonly string[] EmTexProps = { "_EmTex", "_EmissionTex" };
 
@@ -219,12 +231,11 @@ namespace RoR2CharacterHue
                     if (m.HasProperty(p) && m.GetTexture(p) == main) { m.SetTexture(p, SplitTexture(main, em, suit, bubble, glow, purple)); break; }
             if (glow.On)
             {
-                foreach (var p in EmColorProps)
-                    if (m.HasProperty(p))
-                    {
-                        var c = m.GetColor(p);
-                        if (Mathf.Max(c.r, c.g, c.b) > 0.02f) m.SetColor(p, SetTint(c, glow, true));
-                    }
+                foreach (var p in GlowColorProps(m))
+                {
+                    var c = m.GetColor(p);
+                    if (Mathf.Max(c.r, c.g, c.b) > 0.02f) m.SetColor(p, SetTint(c, glow, true));
+                }
                 foreach (var p in EmTexProps)
                     if (m.HasProperty(p)) { var t = m.GetTexture(p); if (t != null) m.SetTexture(p, RecolorTexture(t, glow, true)); }
             }
@@ -256,12 +267,11 @@ namespace RoR2CharacterHue
 
             if (glow.On)
             {
-                foreach (var p in EmColorProps)
-                    if (m.HasProperty(p))
-                    {
-                        var c = m.GetColor(p);
-                        if (Mathf.Max(c.r, c.g, c.b) > 0.02f) m.SetColor(p, SetTint(c, glow, true));
-                    }
+                foreach (var p in GlowColorProps(m))
+                {
+                    var c = m.GetColor(p);
+                    if (Mathf.Max(c.r, c.g, c.b) > 0.02f) m.SetColor(p, SetTint(c, glow, true));
+                }
                 foreach (var p in EmTexProps)
                     if (m.HasProperty(p)) { var t = m.GetTexture(p); if (t != null) m.SetTexture(p, RecolorTexture(t, glow, true)); }
             }
@@ -319,7 +329,7 @@ namespace RoR2CharacterHue
         public static string Describe(Renderer r, Material m, Part p)
         {
             string mesh = (r is SkinnedMeshRenderer smr && smr.sharedMesh != null) ? smr.sharedMesh.name : "-";
-            return $"renderer='{(r != null ? r.name : "?")}' mesh='{mesh}' material='{(m != null ? m.name : "?")}' shader='{(m != null && m.shader != null ? m.shader.name : "?")}' -> {p}";
+            return $"renderer='{(r != null ? r.name : "?")}' mesh='{mesh}' material='{(m != null ? m.name : "?")}' shader='{(m != null && m.shader != null ? m.shader.name : "?")}' glowProps=[{(m != null ? string.Join(",", new List<string>(HueUtil.GlowColorProps(m)).ToArray()) : "")}] -> {p}";
         }
     }
 }

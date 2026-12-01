@@ -84,6 +84,17 @@ namespace RoR2CharacterHue
 
             ModelRecolor.RefreshAll(false); // lobby previews, skin swaps AND the in-run body
             try { ModelRecolor.RefreshAllies(); } catch { }
+            try
+            {
+                var meBody = Plugin.LocalBody();
+                var meProf = meBody != null ? Plugin.FindProfile(meBody.name) : null;
+                if (!open && meProf != null && meProf.Display == "Void Fiend")
+                {
+                    bool alt = Plugin.IsCorrupted(meBody);
+                    if (meProf.AltForm != alt) { meProf.AltForm = alt; Plugin.OnProfileChanged(); }
+                }
+            }
+            catch { }
             icons = FindObjectsOfType<SkillIcon>();
 
             // The palette is reachable from character select and from the in-run pause menu.
@@ -176,6 +187,11 @@ namespace RoR2CharacterHue
                     selKind = v == 0 ? Kind.Part : v == 1 ? Kind.All : Kind.Item; selItem = null; selA = 0; selB = 0;
                     Rebuild();
                 });
+            }
+            if (profile.Display == "Void Fiend")
+            {
+                MakeButton(content, "NORMAL FORM", 300, 66, 150, 26, 13, !profile.AltForm).onClick.AddListener(() => { profile.AltForm = false; Plugin.OnProfileChanged(); Rebuild(); });
+                MakeButton(content, "CORRUPTED FORM", 458, 66, 168, 26, 13, profile.AltForm).onClick.AddListener(() => { profile.AltForm = true; Plugin.OnProfileChanged(); Rebuild(); });
             }
             Divider(content, 34, 94, 592);
 

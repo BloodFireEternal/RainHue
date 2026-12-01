@@ -33,7 +33,7 @@ namespace RoR2CharacterHue
             { "Acrid",      new[] { "Vicious Wounds|IB", "Neurotoxin|MPI", "Caustic Leap|AI", "Epidemic|PIA" } },
             { "Captain",    new[] { "Vulcan Shotgun|MTI", "Power Tazer|PI", "Orbital Probe / Supply Beacon|DA", "Orbital Strike / Beacon|AI" } },
             { "Railgunner", new[] { "Pulse Cannon|MTI", "Sniper Rifle|MTI", "Polar Field|AB", "Supercharge / Cryocharge|MTIB" } },
-            { "Void Fiend", new[] { "Drown|MBI", "Flood|PI", "Trespass|BA", "Corrupted Cannon|MPA" } },
+            { "Void Fiend", new[] { "Drown / Suppress|MBI", "Flood / Corrupted Cannon|MPI", "Trespass|BAT", "Corrupted Cannon / Flood|MPA" } },
             { "Seeker",     new[] { "Spirit Punch|MI", "Unseen Hand|PI", "Meditate / Sojourn|BA", "Palm Blast|PAI" } },
             { "Chef",       new[] { "Dice|PI", "Sear|MI", "Roll|B", "Boost / Oil|AD" } },
             { "False Son",  new[] { "Club|IM", "Slash / Tendrils|PTI", "Dash|B", "Special|AIB" } },
@@ -54,6 +54,7 @@ namespace RoR2CharacterHue
         public static readonly ChannelDef Drones = new ChannelDef("drones", "Drones", "drone*");
         public static readonly ChannelDef Turrets = new ChannelDef("turrets", "Sentries / Turrets", "turret*", "sentry");
         private static readonly ChannelDef Pods = new ChannelDef("pods", "Pods & Beacons", "supplydrop*", "beacon*", "pod", "probe");
+        private static readonly ChannelDef Hand = new ChannelDef("hand", "Void hand", "hand*", "tentacle*", "palm", "claw*");
         private static readonly ChannelDef Acid = new ChannelDef("acid", "Acid / Poison", "acid", "poison*", "caustic", "neurotoxin", "blight", "venom*");
         private static readonly ChannelDef Fire = new ChannelDef("fire", "Fire magic", "fire", "flame*", "ignit*", "burn*");
         private static readonly ChannelDef Ice = new ChannelDef("ice", "Ice magic", "ice", "frost*", "freez*", "snap*");
@@ -63,6 +64,7 @@ namespace RoR2CharacterHue
         {
             var l = new List<ChannelDef>();
             if (Display == "Acrid") l.Add(Acid);
+            if (Display == "Void Fiend") l.Add(Hand);
             if (Display == "Artificer") { l.Add(Fire); l.Add(Ice); l.Add(Lightning); }
             if (Display == "Captain") l.Add(Pods);
             l.Add(Drones); l.Add(Turrets);
@@ -137,8 +139,12 @@ namespace RoR2CharacterHue
             Overrides = cfg.Bind(display, "Part overrides", "", "Manual mesh -> part assignments. Edit with the MESHES view.");
         }
 
+        /// <summary>Void Fiend's Corrupted form keeps its own set of colors. True = reading/editing that set.</summary>
+        public bool AltForm;
+
         private TintEntry Entry(string id, string label, int defHue)
         {
+            if (AltForm && !id.StartsWith("item_") && !id.StartsWith("ch_hand")) { id = "alt_" + id; label = "Corrupted " + label; }
             if (!entries.TryGetValue(id, out var e)) { e = new TintEntry(cfg, Display, label, defHue); entries[id] = e; }
             return e;
         }

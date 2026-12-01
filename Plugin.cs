@@ -13,7 +13,7 @@ namespace RoR2CharacterHue
     {
         public const string Guid = "com.kasai.ror2characterhue";
         public const string Name = "RoR2CharacterHue";
-        public const string Version = "0.11.0";
+        public const string Version = "0.12.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> DebugFx;
@@ -101,6 +101,26 @@ namespace RoR2CharacterHue
             }
             catch { }
             return 0;
+        }
+
+        /// <summary>True while a Void Fiend is in its Corrupted form (read by reflection, so a game update cannot break the build).</summary>
+        internal static bool IsCorrupted(CharacterBody b)
+        {
+            try
+            {
+                if (b == null) return false;
+                foreach (var mb in b.GetComponents<MonoBehaviour>())
+                {
+                    if (mb == null || mb.GetType().Name != "VoidSurvivorController") continue;
+                    var t = mb.GetType();
+                    var prop = t.GetProperty("isCorrupted");
+                    if (prop != null && prop.GetValue(mb, null) is bool pb) return pb;
+                    var field = t.GetField("isCorrupted");
+                    if (field != null && field.GetValue(mb) is bool fb) return fb;
+                }
+            }
+            catch { }
+            return false;
         }
 
         internal static SurvivorProfile LastReal;

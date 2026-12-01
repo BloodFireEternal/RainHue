@@ -368,8 +368,9 @@ namespace RoR2CharacterHue
                     var main = ps.main; var col = ps.colorOverLifetime;
                     if (!PsOrig.ContainsKey(id)) PsOrig[id] = (main.startColor, col.color, col.enabled);
                     var o = PsOrig[id];
-                    main.startColor = t.On ? FxTint.Re(o.start, t) : o.start;
-                    if (o.lifeOn) col.color = t.On ? FxTint.Re(o.life, t) : o.life;
+                    if (t.On) FxTint.Apply(ps.gameObject, t); // same engine as every other effect: materials, ramps, gradients
+                    else { main.startColor = o.start; if (o.lifeOn) col.color = o.life; }
+                    if (Plugin.DebugFx.Value) Plugin.Log.LogInfo("[Glow] particle " + ps.transform.name + " on " + model.gameObject.name);
                 }
                 foreach (var tr in root.GetComponentsInChildren<TrailRenderer>(true))
                 {

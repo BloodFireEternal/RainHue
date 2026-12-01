@@ -750,7 +750,7 @@ namespace RoR2CharacterHue
                 if (b.transform.IsChildOf(transform)) continue;
                 var tx = b.GetComponentInChildren<TMP_Text>(true);
                 string s = ((tx != null ? tx.text : "") + " " + b.name).ToLowerInvariant();
-                if (s.Contains("loadout") || s.Contains("skills")) { loadout = b; break; }
+                if (s.Contains("loadout")) { loadout = b; break; }
             }
             if (!treeDumped)
             {
@@ -853,34 +853,50 @@ namespace RoR2CharacterHue
             float scale = 1f;
             try
             {
-                if (!Plugin.External.Value && Plugin.PlaceInGame.Value && leftPanel != null && leftPanel.gameObject.activeInHierarchy)
+                if (!Plugin.External.Value && Plugin.PlaceInGame.Value && leftPanel != null && leftPanel.gameObject.activeInHierarchy && gameTab != null)
                 {
-                    // Flip the game's own character-details panel into the armory: same slot, same frame and blur behind it.
+                    // Fill the game's character-details page: keep its tab row (Overview / Skills / Loadout / Armory)
+                    // and swap only the page below it for the armory. Works in the panel's own space (it is tilted in 3D).
                     RectTransform info = null;
                     foreach (Transform c in leftPanel)
                         if (c.name.StartsWith("SurvivorInfoPanel") && c.gameObject.activeSelf && c is RectTransform r0) { info = r0; break; }
-                    if (info != null)
+                    if (info != null && gameTab.transform.IsChildOf(info))
                     {
-                        var c4 = new Vector3[4];
-                        info.GetWorldCorners(c4);
-                        Vector3 tl = leftPanel.InverseTransformPoint(c4[1]), br = leftPanel.InverseTransformPoint(c4[3]);
-                        float w = br.x - tl.x, h = tl.y - br.y;
+                        foreach (var g in hiddenInfo) if (g != null) g.SetActive(true);
+                        hiddenInfo.Clear();
+                        var chain = new HashSet<Transform>();
+                        for (var t = gameTab.transform; t != null && t != info; t = t.parent) chain.Add(t);
+                        // lowest edge of the tab row, in the info panel's own space
+                        var tc = new Vector3[4];
+                        ((RectTransform)gameTab.transform).GetWorldCorners(tc);
+                        float tabBottom = Mathf.Min(info.InverseTransformPoint(tc[0]).y, info.InverseTransformPoint(tc[1]).y);
+                        for (var node = (Transform)info; node != null; )
+                        {
+                            Transform next = null;
+                            foreach (Transform c in node)
+                            {
+                                if (chain.Contains(c)) { next = c; continue; }
+                                if (!c.gameObject.activeSelf || c == panel) continue;
+                                var cr = c as RectTransform;
+                                float cy = cr != null ? info.InverseTransformPoint(cr.TransformPoint(cr.rect.center)).y : 0f;
+                                if (cy < tabBottom) { hiddenInfo.Add(c.gameObject); c.gameObject.SetActive(false); }
+                            }
+                            node = next != null && next != gameTab.transform ? next : null;
+                        }
+                        float w = info.rect.width, h = tabBottom - info.rect.yMin - 6f;
                         if (w > 50 && h > 50)
                         {
-                            hiddenInfo.Clear();
-                            foreach (Transform c in leftPanel)
-                                if (c.name.StartsWith("SurvivorInfoPanel") && c.gameObject.activeSelf) { hiddenInfo.Add(c.gameObject); c.gameObject.SetActive(false); }
-                            panel.SetParent(leftPanel, false);
+                            panel.SetParent(info, false);
                             panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
-                            panel.pivot = new Vector2(0, 1);
-                            panel.anchoredPosition = new Vector2(tl.x - leftPanel.rect.center.x, tl.y - leftPanel.rect.center.y);
+                            panel.pivot = new Vector2(0.5f, 1f);
                             scale = Mathf.Min(w / 660f, h / 840f);
+                            panel.anchoredPosition = new Vector2(0f, tabBottom - info.rect.center.y - 4f);
+                            panel.localScale = new Vector3(scale, scale, 1f);
                             panel.SetAsLastSibling();
-                            SetLayer(panel.gameObject, leftPanel.gameObject.layer);
+                            SetLayer(panel.gameObject, info.gameObject.layer);
                             var dst = panel.GetComponent<Image>();
                             if (dst != null) dst.color = PanelBg;
-                            panel.localScale = new Vector3(scale, scale, 1f);
-                            Plugin.Log.LogInfo("[UI] armory flipped into " + info.name + " slot, scale " + scale.ToString("0.00"));
+                            Plugin.Log.LogInfo("[UI] armory flipped into " + info.name + " under the tab row, scale " + scale.ToString("0.00") + ", hid " + hiddenInfo.Count);
                             return;
                         }
                     }

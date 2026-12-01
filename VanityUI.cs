@@ -69,48 +69,73 @@ namespace RoR2CharacterHue
         }
 
         private SkillIcon[] icons = new SkillIcon[0];
+        private float nextIcons, nextMenu;
+        private bool menuCached;
 
         private void LateUpdate()
         {
+            if (Time.unscaledTime < nextIcons) return;
+            nextIcons = Time.unscaledTime + 0.25f;
             foreach (var ic in icons) if (ic != null) IconPatches.Apply(ic);
         }
+        private float nextIcons;
 
         private void Update()
         {
             // F8 always works, even if the menu detection below misses a screen.
             if (Input.GetKeyDown(KeyCode.F8)) { if (open) Close(); else Open(); }
+            if (Input.GetKeyDown(KeyCode.F9)) { Plugin.PlaceInGame.Value = !Plugin.PlaceInGame.Value; Plugin.Log.LogInfo("[UI] place inside game panel: " + Plugin.PlaceInGame.Value); if (open) { Close(); Open(); } }
             if (Time.unscaledTime < nextCheck) return;
-            nextCheck = Time.unscaledTime + 0.5f;
+            nextCheck = Time.unscaledTime + 0.75f;
 
-            ModelRecolor.RefreshAll(false); // lobby previews, skin swaps AND the in-run body
-            try { ModelRecolor.RefreshAllies(); } catch { }
             try
             {
-                var meBody = Plugin.LocalBody();
-                var meProf = meBody != null ? Plugin.FindProfile(meBody.name) : null;
-                if (!open && meProf != null && meProf.Display == "Void Fiend")
+                ModelRecolor.RefreshAll(false); // lobby previews, skin swaps AND the in-run body
+                try { ModelRecolor.RefreshAllies(); } catch { }
+                try
                 {
-                    bool alt = Plugin.IsCorrupted(meBody);
-                    if (meProf.AltForm != alt) { meProf.AltForm = alt; Plugin.OnProfileChanged(); }
+                    var meBody = Plugin.LocalBody();
+                    var meProf = meBody != null ? Plugin.FindProfile(meBody.name) : null;
+                    if (!open && meProf != null && meProf.Display == "Void Fiend")
+                    {
+                        bool alt = Plugin.IsCorrupted(meBody);
+                        if (meProf.AltForm != alt) { meProf.AltForm = alt; Plugin.OnProfileChanged(); }
+                    }
                 }
-            }
-            catch { }
-            icons = FindObjectsOfType<SkillIcon>();
+                catch { }
+                if (Time.unscaledTime > nextIcons) { nextIcons = Time.unscaledTime + 2f; icons = FindObjectsOfType<SkillIcon>(); }
 
-            // The palette is reachable from character select and from the in-run pause menu.
-            bool menu = FindObjectOfType<CharacterSelectController>() != null
-                     || FindObjectOfType<PauseScreenController>() != null;
-            if (open && panel == null) open = false; // the game's canvas (and our panel in it) went away
-            if (!menu && open) Close();
-            if (open)
-            {
-                var now = ModelRecolor.ProfileInScene();
-                if (now != null && now != profile) { profile = now; selKind = Kind.Part; selA = 0; Rebuild(); }
             }
-            if (menu && !paletteStyled) { paletteStyled = true; CaptureStyle(); RestylePalette(); }
-            if (!menu) paletteStyled = false;
-            paletteButton.gameObject.SetActive(menu);
-            if (paletteLabel != null) paletteLabel.text = open ? "ARMORY" : "PALETTE";
+            catch (Exception e) { LogOnce("update", e); }
+
+            try
+            {
+            // The palette is reachable from character select and from the in-run pause menu.
+                if (Time.unscaledTime > nextMenu)
+                {
+                    nextMenu = Time.unscaledTime + 1.5f;
+                    menuCached = FindObjectOfType<CharacterSelectController>() != null || FindObjectOfType<PauseScreenController>() != null;
+                }
+                bool menu = menuCached;
+                if (open && panel == null) open = false; // the game's canvas (and our panel in it) went away
+                if (!menu && open) Close();
+                if (open)
+                {
+                    var now = ModelRecolor.ProfileInScene();
+                    if (now != null && now != profile) { profile = now; selKind = Kind.Part; selA = 0; Rebuild(); }
+                }
+                if (menu && !paletteStyled) { paletteStyled = true; CaptureStyle(); RestylePalette(); }
+                if (!menu) paletteStyled = false;
+                paletteButton.gameObject.SetActive(menu);
+                if (paletteLabel != null) paletteLabel.text = open ? "ARMORY" : "PALETTE";
+            }
+            catch (Exception e) { LogOnce("menu", e); }
+        }
+
+        private readonly HashSet<string> logged = new HashSet<string>();
+        private void LogOnce(string what, Exception e)
+        {
+            if (logged.Add(what + e.Message)) Plugin.Log.LogError("[UI] " + what + " failed: " + e);
         }
 
         private void Open()
@@ -135,6 +160,7 @@ namespace RoR2CharacterHue
             if (panel != null) panel.gameObject.SetActive(false);
             if (leftGroup != null) { leftGroup.alpha = leftAlpha; leftGroup.blocksRaycasts = true; leftGroup.interactable = true; }
             leftGroup = null;
+            try { Plugin.Instance.Config.Save(); } catch { }
         }
 
         // ------------------------------------------------------------------ static chrome
@@ -417,11 +443,12 @@ namespace RoR2CharacterHue
                 toggleBg.color = on ? BtnSel : BtnBg;
                 if (toggleText != null) { toggleText.text = on ? "CHANGED" : "NOT CHANGED"; toggleText.color = on ? Ink : Accent; }
             };
-            Action changed = () => { refreshToggle(); RefreshList(); Plugin.OnProfileChanged(); };
+            Action live = () => { refreshToggle(); RefreshList(); };            // cheap, while dragging
+            Action changed = () => { live(); Plugin.OnProfileChanged(); };   // applied to the model on release
 
-            hueBar = SliderRow("HUE", 496, e.Hue, 0, 359, e.DefaultHue, Rainbow(), v => v + "°", changed, () => e.On);
-            SliderRow("SATURATION", 566, e.Sat, -100, 100, 0, GreyRamp(), v => (v > 0 ? "+" : "") + v + "%", changed, () => e.On);
-            SliderRow("BRIGHTNESS", 636, e.Bright, -100, 100, 0, DarkRamp(), v => (v > 0 ? "+" : "") + v + "%", changed, () => e.On);
+            hueBar = SliderRow("HUE", 496, e.Hue, 0, 359, e.DefaultHue, Rainbow(), v => v + "°", changed, () => e.On, live);
+            SliderRow("SATURATION", 566, e.Sat, -100, 100, 0, GreyRamp(), v => (v > 0 ? "+" : "") + v + "%", changed, () => e.On, live);
+            SliderRow("BRIGHTNESS", 636, e.Bright, -100, 100, 0, DarkRamp(), v => (v > 0 ? "+" : "") + v + "%", changed, () => e.On, live);
             refreshToggle();
 
             toggle.onClick.AddListener(() =>
@@ -454,11 +481,13 @@ namespace RoR2CharacterHue
         }
 
         /// <summary>Simple drag bar (Unity's Slider proved unreliable inside the lobby UI).</summary>
-        private class Bar : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IDragHandler
+        private class Bar : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IDragHandler, UnityEngine.EventSystems.IPointerUpHandler
         {
             public RectTransform Track, Handle;
             public int Min, Max, Value;
             public Action<int> OnChange;
+            public Action OnRelease;
+            public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e) { if (OnRelease != null) OnRelease(); }
             public void SetValue(int v, bool notify)
             {
                 Value = Mathf.Clamp(v, Min, Max);
@@ -481,7 +510,7 @@ namespace RoR2CharacterHue
 
         /// <summary>A labelled bar row bound to a config entry. Dragging a hue bar that is OFF turns it on.</summary>
         private Bar SliderRow(string label, float y, ConfigEntry<int> entry, int min, int max, int fallback,
-                              Sprite track, Func<int, string> fmt, Action changed, Func<bool> active)
+                              Sprite track, Func<int, string> fmt, Action changed, Func<bool> active, Action live)
         {
             Label(content, label, 34, y, 240, 22, 16, Accent, TextAlignmentOptions.Left);
             var valueText = Label(content, "", 380, y, 246, 22, 16, Accent, TextAlignmentOptions.Right);
@@ -510,7 +539,8 @@ namespace RoR2CharacterHue
                 valueText.color = on ? Accent : Dim;
                 trackImg.color = on ? Color.white : new Color(1, 1, 1, 0.45f);
             };
-            bar.OnChange = v => { entry.Value = v; changed(); visuals(); };
+            bar.OnChange = v => { entry.Value = v; live(); visuals(); };
+            bar.OnRelease = () => changed();
             bar.SetValue(isHue && entry.Value < 0 ? fallback : entry.Value, false);
             visuals();
             return bar;
@@ -642,7 +672,7 @@ namespace RoR2CharacterHue
             float scale = 1f;
             try
             {
-                if (leftPanel != null && leftPanel.gameObject.activeInHierarchy && leftPanel.parent is RectTransform parent)
+                if (Plugin.PlaceInGame.Value && leftPanel != null && leftPanel.gameObject.activeInHierarchy && leftPanel.parent is RectTransform parent)
                 {
                     // Live INSIDE the game's own canvas, in the slot of its character panel, so it scales, sorts and
                     // behaves like the rest of the selection UI.
@@ -658,6 +688,7 @@ namespace RoR2CharacterHue
                         panel.anchoredPosition = new Vector2(tl.x - parent.rect.center.x, tl.y - parent.rect.center.y);
                         scale = Mathf.Min(w / 660f, h / 840f);
                         panel.SetAsLastSibling();
+                        SetLayer(panel.gameObject, parent.gameObject.layer);
 
                         leftGroup = leftPanel.GetComponent<CanvasGroup>() ?? leftPanel.gameObject.AddComponent<CanvasGroup>();
                         leftAlpha = leftGroup.alpha;
@@ -680,13 +711,15 @@ namespace RoR2CharacterHue
             panel.localScale = new Vector3(scale, scale, 1f);
         }
 
+        private static void SetLayer(GameObject go, int layer) { go.layer = layer; foreach (Transform c in go.transform) SetLayer(c.gameObject, layer); }
+
         private static readonly HashSet<string> KeepTypes = new HashSet<string>
-            { "HGButton", "MPButton", "Button", "ButtonSkinController", "MPEventSystemLocator", "UIJuicer", "Image", "CanvasRenderer", "HGTextMeshProUGUI", "TextMeshProUGUI", "LayoutElement", "RectTransform", "Transform" };
+            { "HGButton", "MPButton", "Button", "ButtonSkinController", "MPEventSystemLocator", "Image", "CanvasRenderer", "HGTextMeshProUGUI", "TextMeshProUGUI", "LayoutElement", "RectTransform", "Transform" };
 
         /// <summary>A button cloned from the game's own, so it has the exact same look. Null if no template.</summary>
         private Button CloneButton(RectTransform parent, string text, float x, float y, float w, float h, float size, bool selected)
         {
-            if (template == null) return null;
+            if (template == null || !Plugin.GameStyle.Value) return null;
             try
             {
                 var go = Instantiate(template.gameObject, parent, false);
@@ -738,6 +771,7 @@ namespace RoR2CharacterHue
         private static RectTransform NewRect(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));
+            go.layer = parent.gameObject.layer; // must match the game's UI layer or its UI camera will not draw it
             go.transform.SetParent(parent, false);
             return go.GetComponent<RectTransform>();
         }

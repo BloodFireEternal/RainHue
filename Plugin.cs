@@ -13,9 +13,10 @@ namespace RoR2CharacterHue
     {
         public const string Guid = "com.kasai.ror2characterhue";
         public const string Name = "RoR2CharacterHue";
-        public const string Version = "0.12.2";
+        public const string Version = "0.13.0";
 
         internal static ManualLogSource Log;
+        internal static ConfigEntry<bool> GameStyle, PlaceInGame;
         internal static ConfigEntry<bool> DebugFx;
         internal static ConfigEntry<bool> RecolorUnowned;
         internal static readonly List<SurvivorProfile> Profiles = new List<SurvivorProfile>();
@@ -23,9 +24,13 @@ namespace RoR2CharacterHue
         private void Awake()
         {
             Log = Logger;
-            DebugFx = Config.Bind("Debug", "Log FX names", true,
+            Instance = this;
+            Config.SaveOnConfigSet = false; // saved on release / close instead of on every slider step
+            DebugFx = Config.Bind("Debug", "Log FX names", false,
                 "Logs every effect/projectile spawned by your survivor so skill matching can be tuned.");
 
+            GameStyle = Config.Bind("UI", "Game style buttons", false, "Copy the game's own buttons for the armory. Off = the mod's own look (safer if buttons do not show).");
+            PlaceInGame = Config.Bind("UI", "Place inside game panel", true, "Put the armory inside the game's character panel. Off = a plain overlay at the left edge. F9 switches live.");
             RecolorUnowned = Config.Bind("Effects", "Recolor impact/area effects", true,
                 "Impact and area effects have no owner; when on, they are recolored if they appear right after one of your skills.");
 
@@ -162,6 +167,7 @@ namespace RoR2CharacterHue
         }
 
         /// <summary>Called by the UI whenever a value changes, for a live preview.</summary>
-        internal static void OnProfileChanged() => ModelRecolor.RefreshAll(true);
+        internal static void OnProfileChanged() { try { Instance.Config.Save(); } catch { } ModelRecolor.RefreshAll(true); }
+        internal static Plugin Instance;
     }
 }

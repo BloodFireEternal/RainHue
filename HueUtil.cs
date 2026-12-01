@@ -60,13 +60,16 @@ namespace RoR2CharacterHue
             var key = (src.GetInstanceID(), t.Key, glow);
             if (TexCache.TryGetValue(key, out var cached) && cached != null) return cached;
 
-            var rt = RenderTexture.GetTemporary(src.width, src.height, 0,
+            if (TexCache.Count > 160) { TexCache.Clear(); }
+            int cw = src.width, ch = src.height;
+            while (cw > 1024 || ch > 1024) { cw = Mathf.Max(1, cw / 2); ch = Mathf.Max(1, ch / 2); }
+            var rt = RenderTexture.GetTemporary(cw, ch, 0,
                 RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var prev = RenderTexture.active;
             Graphics.Blit(src, rt);
             RenderTexture.active = rt;
-            var tex = new Texture2D(src.width, src.height, TextureFormat.RGBA32, true, false);
-            tex.ReadPixels(new Rect(0, 0, src.width, src.height), 0, 0);
+            var tex = new Texture2D(cw, ch, TextureFormat.RGBA32, true, false);
+            tex.ReadPixels(new Rect(0, 0, cw, ch), 0, 0);
             RenderTexture.active = prev;
             RenderTexture.ReleaseTemporary(rt);
 
@@ -105,6 +108,8 @@ namespace RoR2CharacterHue
         private static Color32[] ReadPixels(Texture src, out int w, out int h)
         {
             w = src.width; h = src.height;
+            while (w > 1024 || h > 1024) { w = Mathf.Max(1, w / 2); h = Mathf.Max(1, h / 2); }
+            if (SplitTex.Count > 120) SplitTex.Clear();
             var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var prev = RenderTexture.active;
             Graphics.Blit(src, rt);

@@ -168,6 +168,7 @@ namespace RoR2CharacterHue
         /// <summary>Re-applies to every matching model currently in the scene (lobby preview, live edits, skin swaps).</summary>
         public static void RefreshAll(bool force)
         {
+            bool doneFx = false;
             foreach (var model in Object.FindObjectsOfType<CharacterModel>())
             {
                 var profile = Plugin.FindProfile(model.gameObject.name);
@@ -175,9 +176,11 @@ namespace RoR2CharacterHue
                 var body = model.body;
                 if (body != null && !Plugin.IsLocalPlayerBody(body)) continue;
                 Apply(model, profile, force);
-                try { ApplyModelFx(model, profile); } catch { }
+                if (force || Time.unscaledTime >= nextFx) { try { ApplyModelFx(model, profile); } catch { } doneFx = true; }
             }
+            if (doneFx) { nextFx = Time.unscaledTime + 3f; }
         }
+        private static float nextFx;
 
         private static readonly Dictionary<int, long> HandFx = new Dictionary<int, long>();
 

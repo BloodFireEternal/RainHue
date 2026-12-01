@@ -292,73 +292,144 @@ namespace RoR2CharacterHue
             try { BuildColorsViewInner(); } finally { }
         }
 
+        private const float RowX = 34, RowW = 340, RowH = 50, RowPitch = 55, ListTop = 104;
+
         private void BuildColorsViewInner()
         {
-            hoverLabel = Label(content, "", 34, 388, 592, 46, 14, Dim, TextAlignmentOptions.TopLeft);
+            float y = ListTop;
+            hoverLabel = null;
             if (view == 0)
             {
-                // only the parts this survivor actually has (all four until a model has been seen)
                 bool any = profile.Present[0] || profile.Present[1] || profile.Present[2] || profile.Present[3];
-                int col = 0;
                 for (int i = 0; i < 4; i++)
                 {
                     if (any && !profile.Present[i]) continue;
                     int idx = i;
-                    Box(34 + col * 112, 112, 106, 84, PartNames[i], () => profile.Part(idx).Value, Kind.Part, idx, 0, null, PartHelp[i]);
-                    col++;
+                    Row(y, PartNames[i], PartHelp[i], () => profile.Part(idx).Value, Kind.Part, idx, 0, null, PartNames[i].Substring(0, 1), false); y += RowPitch;
                 }
-                var mb = MakeButton(content, "MESHES", 34, 214, 150, 40, 15, false);
+                var mb = MakeButton(content, "MESHES", RowX, y + 8, 150, 36, 14, false);
                 mb.onClick.AddListener(() => { meshes = true; Rebuild(); });
-                Label(content, "Wrong piece colored? Assign meshes by hand.", 196, 222, 430, 26, 13, Dim, TextAlignmentOptions.Left);
+                Label(content, "Wrong piece colored? Assign by hand.", RowX + 158, y + 12, 190, 30, 11, Dim, TextAlignmentOptions.Left);
             }
             else if (view == 1)
             {
-                Box(34, 110, 106, 64, "ALL ATTACKS", () => profile.AllAttacks.Value, Kind.All, 0, 0, null, "Every attack that follows ALL uses this color.");
+                Row(y, "ALL ATTACKS", "Every attack that follows ALL.", () => profile.AllAttacks.Value, Kind.All, 0, 0, null, "*", false); y += RowPitch;
                 for (int s0 = 0; s0 < 4; s0++)
                 {
                     int slot = s0;
-                    Box(34 + (s0 + 1) * 112, 110, 106, 64, profile.SkillName(s0).ToUpperInvariant() + "\n" + SurvivorProfile.SlotShort[s0], () => profile.Skill(slot).Value,
-                        Kind.Skill, slot, 0, null, "Colors all of " + profile.SkillName(slot) + ". Pick a part of the attack below to color it separately.", false, 12);
-                }
-                bool skill = selKind == Kind.Skill || selKind == Kind.Layer;
-                if (skill)
-                {
-                    int slot = selA;
-                    Label(content, profile.SkillName(slot).ToUpperInvariant() + " \u2022 PARTS OF THE ATTACK", 34, 178, 592, 22, 13, Dim, TextAlignmentOptions.Left);
-                    var allowed = profile.AllowedLayers(slot);
-                    for (int k = 0; k < allowed.Length; k++)
+                    Row(y, profile.SkillName(s0).ToUpperInvariant(), SurvivorProfile.SlotShort[s0] + " skill", () => profile.Skill(slot).Value, Kind.Skill, slot, 0, null, (s0 + 1).ToString(), false); y += RowPitch;
+                    if ((selKind == Kind.Skill || selKind == Kind.Layer) && selA == slot)
                     {
-                        int layer = allowed[k];
-                        Box(34 + (k % 5) * 112, 200 + (k / 5) * 64, 106, 58, SurvivorProfile.LayerLabels[layer].ToUpperInvariant(), () => profile.Layer(slot, layer).Value,
-                            Kind.Layer, slot, layer, null, LayerHelp[layer]);
+                        foreach (int layer in profile.AllowedLayers(slot))
+                        {
+                            int ly = layer;
+                            Row(y, SurvivorProfile.LayerLabels[ly].ToUpperInvariant(), LayerHelp[ly], () => profile.Layer(slot, ly).Value, Kind.Layer, slot, ly, null, "", true); y += RowPitch;
+                        }
                     }
                 }
-                else Label(content, "Pick a skill to color its parts (muzzle, projectile, impact...) separately.", 34, 182, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
             }
             else
             {
-                var chans = profile.Channels();
-                for (int c = 0; c < chans.Count && c < 5; c++)
+                if (!((selKind == Kind.Channel || selKind == Kind.Item) && selItem != null))
                 {
-                    var def = chans[c];
-                    Box(34 + c * 112, 112, 106, 56, def.Label.ToUpperInvariant(), () => profile.Channel(def.Id).Value, Kind.Channel, 0, 0, def.Id,
-                        "Colors " + def.Label.ToLowerInvariant() + " (effects and models that match).", false, 11);
+                    var ch0 = profile.Channels();
+                    if (ch0.Count > 0) { selKind = Kind.Channel; selItem = ch0[0].Id; }
+                    else { var o0 = ItemFx.OwnedWithEffects(Plugin.LocalBody()); if (o0.Count > 0) { selKind = Kind.Item; selItem = o0[0]; } }
+                }
+                int rows = 0;
+                foreach (var def0 in profile.Channels())
+                {
+                    var def = def0;
+                    Row(y, def.Label.ToUpperInvariant(), "Effects and models that match.", () => profile.Channel(def.Id).Value, Kind.Channel, 0, 0, def.Id, def.Label.Substring(0, 1), false); y += RowPitch;
+                    if (++rows >= 6) break;
                 }
                 var owned = ItemFx.OwnedWithEffects(Plugin.LocalBody());
                 if (owned.Count == 0)
-                    Label(content, "Items with effects (missiles, on-kill, on-hit) appear here during a run. Open the ARMORY from the pause menu.", 34, 190, 592, 60, 15, Dim, TextAlignmentOptions.TopLeft);
-                int n = 0;
+                    Label(content, "Items with effects appear here during a run. Open the ARMORY from the pause menu.", RowX, y + 6, RowW, 50, 13, Dim, TextAlignmentOptions.TopLeft);
                 foreach (var name in owned)
                 {
-                    if (n >= 10) break;
+                    if (rows >= 12) break;
                     string it = name;
-                    Box(34 + (n % 2) * 300, 190 + (n / 2) * 34, 292, 30, ItemFx.DisplayName(it).ToUpperInvariant(), () => profile.Item(it).Value,
-                        Kind.Item, 0, 0, it, "Colors this item's effects.", true);
-                    n++;
+                    Row(y, ItemFx.DisplayName(it).ToUpperInvariant(), "Item effects.", () => profile.Item(it).Value, Kind.Item, 0, 0, it, ItemFx.DisplayName(it).Substring(0, 1), false); y += RowPitch; rows++;
                 }
             }
             Canvas.ForceUpdateCanvases();
             try { BuildEditor(); } catch (Exception e) { Plugin.Log.LogError("[UI] editor failed: " + e); }
+        }
+
+        private static Sprite circle;
+        private static Sprite CircleSprite()
+        {
+            if (circle != null) return circle;
+            const int n = 64;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+            {
+                float d = Mathf.Sqrt((x - n / 2f + 0.5f) * (x - n / 2f + 0.5f) + (y - n / 2f + 0.5f) * (y - n / 2f + 0.5f));
+                float a = Mathf.Clamp01(n / 2f - d);
+                px[y * n + x] = new Color(1, 1, 1, a);
+            }
+            tex.SetPixels32(px); tex.Apply();
+            return circle = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Sprite wheel;
+        private static Sprite WheelSprite()
+        {
+            if (wheel != null) return wheel;
+            const int n = 192;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+            var px = new Color32[n * n];
+            float R = n / 2f;
+            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+            {
+                float dx = x - R + 0.5f, dy = y - R + 0.5f;
+                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                float a = Mathf.Clamp01(R - d) * Mathf.Clamp01((d - R * 0.52f));
+                float hue = Mathf.Repeat(90f - Mathf.Atan2(dy, dx) * Mathf.Rad2Deg, 360f) / 360f;
+                var c = Color.HSVToRGB(hue, 0.9f, 1f); c.a = a;
+                px[y * n + x] = c;
+            }
+            tex.SetPixels32(px); tex.Apply();
+            return wheel = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+        }
+
+        /// <summary>One list row: icon tile, name and description, color circle (see the layout sketch).</summary>
+        private void Row(float y, string name, string desc, Func<Tint> tint, Kind kind, int a, int b, string item, string glyph, bool indent)
+        {
+            bool selected = selKind == kind && selA == a && (kind != Kind.Layer || selB == b) && ((kind != Kind.Item && kind != Kind.Channel) || selItem == item);
+            float x = RowX + (indent ? 22 : 0), w = RowW - (indent ? 22 : 0);
+            var rt = NewRect("row", content);
+            Place(rt, x, y, w, RowH);
+            var img = rt.gameObject.AddComponent<Image>();
+            img.color = selected ? BtnSel : BtnBg;
+            var btn = rt.gameObject.AddComponent<Button>();
+            btn.targetGraphic = img;
+            var cs = btn.colors;
+            cs.normalColor = new Color(0.85f, 0.85f, 0.85f); cs.highlightedColor = Color.white; cs.pressedColor = new Color(0.65f, 0.65f, 0.65f);
+            btn.colors = cs;
+            Frame(rt);
+
+            var tile = NewRect("icon", rt); Place(tile, 0, 0, RowH, RowH);
+            Frame(tile);
+            if (!string.IsNullOrEmpty(glyph)) Label(tile, glyph, 0, 6, RowH, RowH - 12, 22, selected ? Ink : Accent, TextAlignmentOptions.Center);
+            Label(rt, name, RowH + 8, 3, w - RowH - 62, 22, 14, selected ? Ink : Accent, TextAlignmentOptions.Left);
+            var dl = Label(rt, desc, RowH + 8, 24, w - RowH - 62, 24, 10, selected ? Ink : Dim, TextAlignmentOptions.TopLeft);
+            dl.enableWordWrapping = true; dl.overflowMode = TextOverflowModes.Ellipsis;
+
+            var ring = NewRect("ring", rt);
+            ring.anchorMin = ring.anchorMax = new Vector2(1, 0.5f); ring.pivot = new Vector2(1, 0.5f);
+            ring.anchoredPosition = new Vector2(-8, 0); ring.sizeDelta = new Vector2(36, 36);
+            var ri = ring.gameObject.AddComponent<Image>(); ri.sprite = CircleSprite(); ri.color = Outline; ri.raycastTarget = false;
+            var sw = NewRect("color", ring);
+            sw.anchorMin = Vector2.zero; sw.anchorMax = Vector2.one; sw.offsetMin = new Vector2(3, 3); sw.offsetMax = new Vector2(-3, -3);
+            var swImg = sw.gameObject.AddComponent<Image>(); swImg.sprite = CircleSprite(); swImg.raycastTarget = false;
+            Action refresh = () => swImg.color = SwatchColor(tint());
+            refresh();
+            listRefreshers.Add(refresh);
+
+            btn.onClick.AddListener(() => { selKind = kind; selA = a; selB = b; selItem = item; Rebuild(); });
         }
 
         private static readonly string[] PartHelp = {
@@ -425,52 +496,110 @@ namespace RoR2CharacterHue
             }
         }
 
+        // right column: color wheel with saturation and brightness bars (see the layout sketch)
+        private const float PX = 392, PW = 234;
+
         private void BuildEditor()
         {
             var e = SelectedEntry(out string title);
-            Divider(content, 34, 444, 592);
-            Label(content, title, 34, 454, 420, 30, 22, Accent, TextAlignmentOptions.Left);
+            var v = NewRect("pickerDivider", content); Place(v, PX - 8, ListTop, 2, 640); v.gameObject.AddComponent<Image>().color = Outline;
+            var tl = Label(content, title, PX, ListTop - 2, PW, 26, 16, Accent, TextAlignmentOptions.Left);
+            tl.overflowMode = TextOverflowModes.Ellipsis; tl.enableWordWrapping = false;
 
-            var toggle = MakeButton(content, "OFF", 470, 452, 156, 34, 15, false);
+            var toggle = MakeButton(content, "NOT CHANGED", PX, 340, PW, 34, 14, false);
             var toggleBg = (Image)toggle.targetGraphic;
             var toggleText = toggle.GetComponentInChildren<TMP_Text>();
+            var hueText = Label(content, "", PX, 308, 170, 24, 14, Accent, TextAlignmentOptions.Center);
 
-            Bar hueBar = null;
             Action refreshToggle = () =>
             {
                 bool on = e.On;
                 toggleBg.color = on ? BtnSel : BtnBg;
                 if (toggleText != null) { toggleText.text = on ? "CHANGED" : "NOT CHANGED"; toggleText.color = on ? Ink : Accent; }
             };
-            Action live = () => { refreshToggle(); RefreshList(); };            // cheap, while dragging
-            Action changed = () => { live(); Plugin.OnProfileChanged(); };   // applied to the model on release
+            Action live = () => { refreshToggle(); RefreshList(); };
+            Action changed = () => { live(); Plugin.OnProfileChanged(); };
 
-            hueBar = SliderRow("HUE", 496, e.Hue, 0, 359, e.DefaultHue, Rainbow(), v => v + "°", changed, () => e.On, live);
-            SliderRow("SATURATION", 566, e.Sat, -100, 100, 0, GreyRamp(), v => (v > 0 ? "+" : "") + v + "%", changed, () => e.On, live);
-            SliderRow("BRIGHTNESS", 636, e.Bright, -100, 100, 0, DarkRamp(), v => (v > 0 ? "+" : "") + v + "%", changed, () => e.On, live);
+            // hue wheel
+            var wr = NewRect("wheel", content); Place(wr, PX, ListTop + 34, 170, 170);
+            var wi = wr.gameObject.AddComponent<Image>(); wi.sprite = WheelSprite();
+            var mk = NewRect("mark", wr); mk.anchorMin = mk.anchorMax = new Vector2(0.5f, 0.5f); mk.sizeDelta = new Vector2(16, 16);
+            var mki = mk.gameObject.AddComponent<Image>(); mki.sprite = CircleSprite(); mki.color = Color.white; mki.raycastTarget = false;
+            var mkIn = NewRect("in", mk); mkIn.anchorMin = Vector2.zero; mkIn.anchorMax = Vector2.one; mkIn.offsetMin = new Vector2(3, 3); mkIn.offsetMax = new Vector2(-3, -3);
+            var mkInImg = mkIn.gameObject.AddComponent<Image>(); mkInImg.sprite = CircleSprite(); mkInImg.raycastTarget = false;
+            var wheelComp = wr.gameObject.AddComponent<HueWheel>();
+            wheelComp.Rect = wr; wheelComp.Mark = mk;
+            Action wheelVisuals = () =>
+            {
+                bool on = e.On;
+                int hue = e.Hue.Value < 0 ? e.DefaultHue : e.Hue.Value;
+                float ang = (90f - hue) * Mathf.Deg2Rad, rad = 85f * 0.76f;
+                mk.anchoredPosition = new Vector2(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad);
+                mkInImg.color = Color.HSVToRGB(hue / 360f, 0.9f, 1f);
+                wi.color = on ? Color.white : new Color(1, 1, 1, 0.5f);
+                hueText.text = on ? "HUE " + hue + "\u00b0" : "OFF";
+                hueText.color = on ? Accent : Dim;
+            };
+            wheelComp.OnChange = h => { e.Hue.Value = h; live(); wheelVisuals(); };
+            wheelComp.OnRelease = () => changed();
+            wheelVisuals();
+
+            // saturation and brightness: tall bars beside the wheel
+            VBar("SAT", PX + 180, e.Sat, GreyRamp(), live, changed, () => e.On);
+            VBar("BRI", PX + 208, e.Bright, DarkRamp(), live, changed, () => e.On);
+
             refreshToggle();
-
             toggle.onClick.AddListener(() =>
             {
-                if (e.On) e.Hue.Value = -1;
-                else e.Hue.Value = hueBar.Value;
+                if (e.On) e.Hue.Value = -1; else e.Hue.Value = e.DefaultHue;
                 changed();
                 Rebuild();
             });
 
-            // skill entries: what the attack follows when it has no color of its own
-            if (selKind == Kind.Skill)
+            string help = selKind == Kind.Skill ? "Colors the whole attack. Open its parts below to color them separately; parts without a color follow it."
+                : selKind == Kind.Layer ? "Overrides the attack's color for just this part."
+                : selKind == Kind.All ? "Skills set to follow ALL use this color."
+                : selKind == Kind.Item ? "Colors this item's effects (missiles, on-kill, on-hit)."
+                : selKind == Kind.Channel ? "Colors everything of this kind: effects and models."
+                : "Drag the wheel to pick a color. Wrong piece? See MESHES.";
+            Label(content, help, PX, 384, PW, 120, 13, Dim, TextAlignmentOptions.TopLeft);
+        }
+
+        /// <summary>Tall bar bound to a config entry (-100..100, bottom to top).</summary>
+        private void VBar(string label, float x, ConfigEntry<int> entry, Sprite ramp, Action live, Action changed, Func<bool> active)
+        {
+            const float len = 170, wd = 22;
+            var fr = NewRect("vframe", content); Place(fr, x - 2, ListTop + 32, wd + 4, len + 4); fr.gameObject.AddComponent<Image>().color = Outline;
+            var tr = NewRect("vtrack", content); Place(tr, x, ListTop + 34, wd, len);
+            var vis = NewRect("vis", tr); vis.anchorMin = vis.anchorMax = new Vector2(0.5f, 0.5f); vis.sizeDelta = new Vector2(len, wd); vis.localRotation = Quaternion.Euler(0, 0, 90);
+            var vi = vis.gameObject.AddComponent<Image>(); vi.sprite = ramp; vi.raycastTarget = false;
+            var hit = tr.gameObject.AddComponent<Image>(); hit.color = new Color(0, 0, 0, 0.01f);
+            var handle = NewRect("handle", tr); handle.sizeDelta = new Vector2(wd + 8, 8);
+            var hi = handle.gameObject.AddComponent<Image>(); hi.color = Color.white; hi.raycastTarget = false;
+            var bar = tr.gameObject.AddComponent<Bar>();
+            bar.Track = tr; bar.Handle = handle; bar.Min = -100; bar.Max = 100; bar.Vertical = true;
+            var vt = Label(content, "", x - 10, ListTop + 34 + len + 4, wd + 20, 18, 11, Accent, TextAlignmentOptions.Center);
+            Action vis2 = () => { vt.text = label + "\n" + (bar.Value > 0 ? "+" : "") + bar.Value; vi.color = active() ? Color.white : new Color(1, 1, 1, 0.5f); };
+            bar.OnChange = val => { entry.Value = val; live(); vis2(); };
+            bar.OnRelease = () => changed();
+            bar.SetValue(entry.Value, false);
+            vis2();
+        }
+
+        private class HueWheel : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IDragHandler, UnityEngine.EventSystems.IPointerUpHandler
+        {
+            public RectTransform Rect, Mark;
+            public Action<int> OnChange;
+            public Action OnRelease;
+            public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e) { if (OnRelease != null) OnRelease(); }
+            public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e) { Pick(e); }
+            public void OnDrag(UnityEngine.EventSystems.PointerEventData e) { Pick(e); }
+            private void Pick(UnityEngine.EventSystems.PointerEventData e)
             {
-                Label(content, "Attacks without their own color follow your body colors. Set one above to override.", 34, 710, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
+                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(Rect, e.position, e.pressEventCamera, out var l)) return;
+                float hue = Mathf.Repeat(90f - Mathf.Atan2(l.y, l.x) * Mathf.Rad2Deg, 360f);
+                if (OnChange != null) OnChange(Mathf.Clamp(Mathf.RoundToInt(hue), 0, 359));
             }
-            else if (selKind == Kind.Layer)
-                Label(content, "Overrides the skill's color for just this part of the attack.", 34, 710, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
-            else if (selKind == Kind.All)
-                Label(content, "Skills set to follow ALL use this color for their attacks.", 34, 710, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
-            else if (selKind == Kind.Item)
-                Label(content, "Colors this item's effects (missiles, on-kill, on-hit).", 34, 710, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
-            else
-                Label(content, "Change a slider to switch this part on. Wrong mesh? See MESHES.", 34, 710, 592, 40, 14, Dim, TextAlignmentOptions.TopLeft);
         }
 
         /// <summary>Simple drag bar (Unity's Slider proved unreliable inside the lobby UI).</summary>
@@ -478,6 +607,7 @@ namespace RoR2CharacterHue
         {
             public RectTransform Track, Handle;
             public int Min, Max, Value;
+            public bool Vertical;
             public Action<int> OnChange;
             public Action OnRelease;
             public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e) { if (OnRelease != null) OnRelease(); }
@@ -485,7 +615,7 @@ namespace RoR2CharacterHue
             {
                 Value = Mathf.Clamp(v, Min, Max);
                 float t = Max == Min ? 0f : (float)(Value - Min) / (Max - Min);
-                Handle.anchorMin = Handle.anchorMax = new Vector2(t, 0.5f);
+                Handle.anchorMin = Handle.anchorMax = Vertical ? new Vector2(0.5f, t) : new Vector2(t, 0.5f);
                 Handle.anchoredPosition = Vector2.zero;
                 if (notify && OnChange != null) OnChange(Value);
             }
@@ -495,7 +625,7 @@ namespace RoR2CharacterHue
             {
                 if (RectTransformUtility.ScreenPointToLocalPointInRectangle(Track, e.position, e.pressEventCamera, out var l))
                 {
-                    float t = Mathf.InverseLerp(Track.rect.xMin, Track.rect.xMax, l.x);
+                    float t = Vertical ? Mathf.InverseLerp(Track.rect.yMin, Track.rect.yMax, l.y) : Mathf.InverseLerp(Track.rect.xMin, Track.rect.xMax, l.x);
                     SetValue(Mathf.RoundToInt(Mathf.Lerp(Min, Max, t)), true);
                 }
             }

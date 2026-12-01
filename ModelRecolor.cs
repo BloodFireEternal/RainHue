@@ -257,6 +257,8 @@ namespace RoR2CharacterHue
                 }
             }
 
+            try { ApplyModelGlows(model, profile, baseSet); } catch (System.Exception ge) { if (Plugin.DebugFx.Value) Plugin.Log.LogWarning("[Glow] " + ge.Message); }
+
             if (Plugin.DebugFx.Value && ModelFxDumped.Add(model.gameObject.name))
             {
                 foreach (var ps in model.GetComponentsInChildren<ParticleSystem>(true))
@@ -264,6 +266,61 @@ namespace RoR2CharacterHue
                 foreach (var r in model.GetComponentsInChildren<Renderer>(true))
                     if (!(r is ParticleSystemRenderer) && !baseSet.Contains(r))
                         Plugin.Log.LogInfo("[ModelFx] found extra renderer on " + model.gameObject.name + ": " + r.transform.name + " material=" + (r.sharedMaterial != null ? r.sharedMaterial.name : "-"));
+            }
+        }
+
+
+        // ---- natural glows: lights, glowing particles and trails on the model follow the Lights color
+        private static readonly Dictionary<int, Color> LightOrig = new Dictionary<int, Color>();
+        private static readonly Dictionary<int, long> GlowKey = new Dictionary<int, long>();
+        private static readonly Dictionary<int, (ParticleSystem.MinMaxGradient start, ParticleSystem.MinMaxGradient life, bool lifeOn)> PsOrig = new Dictionary<int, (ParticleSystem.MinMaxGradient, ParticleSystem.MinMaxGradient, bool)>();
+        private static readonly Dictionary<int, Gradient> TrailOrig = new Dictionary<int, Gradient>();
+        private static readonly string[] GlowWords = { "glow", "glowy", "light", "lights", "aura", "eye", "eyes", "flame", "flames", "fire", "sword", "blade", "trail", "ember", "embers", "energy", "core", "spark", "sparks", "halo", "shine" };
+
+        private static void ApplyModelGlows(CharacterModel model, SurvivorProfile profile, HashSet<Renderer> baseSet)
+        {
+            Tint t = profile.PartTints()[(int)Part.Lights];
+            long key = t.On ? t.Key : -1;
+            var roots = new List<Transform> { model.transform };
+            if (model.body != null && !model.body.transform.IsChildOf(model.transform) && model.body.transform != model.transform) roots.Add(model.body.transform);
+
+            foreach (var root in roots)
+            {
+                foreach (var l in root.GetComponentsInChildren<Light>(true))
+                {
+                    if (l == null) continue;
+                    int id = l.GetInstanceID();
+                    if (!LightOrig.ContainsKey(id)) LightOrig[id] = l.color;
+                    if (GlowKey.TryGetValue(id, out long k) && k == key) continue;
+                    GlowKey[id] = key;
+                    l.color = t.On ? HueUtil.SetTint(LightOrig[id], t) : LightOrig[id];
+                }
+                foreach (var ps in root.GetComponentsInChildren<ParticleSystem>(true))
+                {
+                    if (ps == null) continue;
+                    int id = ps.GetInstanceID();
+                    if (HandFx.ContainsKey(id)) continue; // already claimed by an extra color channel
+                    bool glowName = false;
+                    for (var tr = ps.transform; tr != null && tr != root && !glowName; tr = tr.parent)
+                        foreach (var w in SurvivorProfile.WordSplit.Split(tr.name)) { if (w.Length > 0 && System.Array.IndexOf(GlowWords, w.ToLowerInvariant()) >= 0) { glowName = true; break; } }
+                    if (!glowName) continue;
+                    if (GlowKey.TryGetValue(id, out long k) && k == key) continue;
+                    GlowKey[id] = key;
+                    var main = ps.main; var col = ps.colorOverLifetime;
+                    if (!PsOrig.ContainsKey(id)) PsOrig[id] = (main.startColor, col.color, col.enabled);
+                    var o = PsOrig[id];
+                    main.startColor = t.On ? FxTint.Re(o.start, t) : o.start;
+                    if (o.lifeOn) col.color = t.On ? FxTint.Re(o.life, t) : o.life;
+                }
+                foreach (var tr in root.GetComponentsInChildren<TrailRenderer>(true))
+                {
+                    if (tr == null) continue;
+                    int id = tr.GetInstanceID();
+                    if (!TrailOrig.ContainsKey(id)) TrailOrig[id] = tr.colorGradient;
+                    if (GlowKey.TryGetValue(id, out long k) && k == key) continue;
+                    GlowKey[id] = key;
+                    tr.colorGradient = t.On ? FxTint.Re(TrailOrig[id], t) : TrailOrig[id];
+                }
             }
         }
 

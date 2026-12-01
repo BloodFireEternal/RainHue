@@ -62,7 +62,7 @@ namespace RoR2CharacterHue
             }
         }
 
-        private static Gradient Re(Gradient g, Tint t)
+        internal static Gradient Re(Gradient g, Tint t)
         {
             var o = new Gradient();
             var ck = g.colorKeys;
@@ -72,7 +72,7 @@ namespace RoR2CharacterHue
             return o;
         }
 
-        private static ParticleSystem.MinMaxGradient Re(ParticleSystem.MinMaxGradient g, Tint t)
+        internal static ParticleSystem.MinMaxGradient Re(ParticleSystem.MinMaxGradient g, Tint t)
         {
             switch (g.mode)
             {

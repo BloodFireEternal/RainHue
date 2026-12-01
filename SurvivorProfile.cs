@@ -147,7 +147,7 @@ namespace RoR2CharacterHue
 
         private TintEntry Entry(string id, string label, int defHue)
         {
-            if (AltForm && Display == "Void Fiend" && !id.StartsWith("item_") && !id.StartsWith("ch_hand")) { id = "alt_" + id; label = "Corrupted " + label; }
+            if (AltForm && Display == "Void Fiend" && !id.StartsWith("item_") && !id.StartsWith("ch_hand") && !id.StartsWith("fx_")) { id = "alt_all"; label = "Corrupted form"; } // one setting for the whole Corrupted form and its skills
             if (!entries.TryGetValue(id, out var e)) { e = new TintEntry(cfg, Display, label, defHue); entries[id] = e; }
             return e;
         }

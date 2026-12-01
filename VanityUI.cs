@@ -304,7 +304,12 @@ namespace RoR2CharacterHue
             float y = ListTop;
             hoverLabel = null;
             RowH = view == 2 ? 36f : 50f; RowPitch = view == 2 ? 41f : 55f;
-            if (view == 0)
+            if (profile.AltForm && profile.Display == "Void Fiend" && view != 2)
+            {
+                selKind = Kind.Part; selA = 0; selB = 0; selItem = null;
+                Row(y, "CORRUPTED FORM", "One color for the whole form and its skills.", () => profile.Part(0).Value, Kind.Part, 0, 0, null, "C", false);
+            }
+            else if (view == 0)
             {
                 bool any = profile.Present[0] || profile.Present[1] || profile.Present[2] || profile.Present[3];
                 for (int i = 0; i < 4; i++)

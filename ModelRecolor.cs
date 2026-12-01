@@ -292,7 +292,7 @@ namespace RoR2CharacterHue
         {
             var body = model.body;
             var roots = new List<Transform> { model.transform };
-            if (body != null && body.transform != model.transform && !body.transform.IsChildOf(model.transform)) roots.Add(body.transform);
+            if (body != null && body.gameObject.transform != model.transform && !body.gameObject.transform.IsChildOf(model.transform)) roots.Add(body.gameObject.transform);
             foreach (var root in roots)
             {
                 foreach (var ov in root.GetComponentsInChildren<TemporaryOverlay>(true))
@@ -341,7 +341,7 @@ namespace RoR2CharacterHue
             Tint t = profile.PartTints()[(int)Part.Lights];
             long key = t.On ? t.Key : -1;
             var roots = new List<Transform> { model.transform };
-            if (model.body != null && !model.body.transform.IsChildOf(model.transform) && model.body.transform != model.transform) roots.Add(model.body.transform);
+            if (model.body != null && !model.body.gameObject.transform.IsChildOf(model.transform) && model.body.gameObject.transform != model.transform) roots.Add(model.body.gameObject.transform);
 
             foreach (var root in roots)
             {

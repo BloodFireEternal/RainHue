@@ -1,0 +1,32 @@
+  Determining projects to restore...
+  Restored /home/runner/work/RainHue/RainHue/RoR2CharacterHue.csproj (in 6.38 sec).
+/home/runner/work/RainHue/RainHue/ItemFx.cs(85,49): warning CS0618: 'Inventory.GetItemCount(ItemIndex)' is obsolete: 'Use .GetItemCountEffective or .GetItemCountPermanent instead.' [/home/runner/work/RainHue/RainHue/RoR2CharacterHue.csproj]
+/home/runner/work/RainHue/RainHue/ItemFx.cs(94,50): warning CS0618: 'Inventory.GetItemCount(ItemIndex)' is obsolete: 'Use .GetItemCountEffective or .GetItemCountPermanent instead.' [/home/runner/work/RainHue/RainHue/RoR2CharacterHue.csproj]
+/home/runner/work/RainHue/RainHue/VanityUI.cs(39,29): warning CS0169: The field 'VanityUI.leftGroup' is never used [/home/runner/work/RainHue/RainHue/RoR2CharacterHue.csproj]
+/home/runner/work/RainHue/RainHue/VanityUI.cs(41,28): warning CS0414: The field 'VanityUI.scroll' is assigned but its value is never used [/home/runner/work/RainHue/RainHue/RoR2CharacterHue.csproj]
+/home/runner/work/RainHue/RainHue/VanityUI.cs(40,23): warning CS0414: The field 'VanityUI.leftAlpha' is assigned but its value is never used [/home/runner/work/RainHue/RainHue/RoR2CharacterHue.csproj]
+  RoR2CharacterHue -> /home/runner/work/RainHue/RainHue/out/bin/RoR2CharacterHue.dll
+
+Build succeeded.
+
+/home/runner/work/RainHue/RainHue/ItemFx.cs(85,49): warning CS0618: 'Inventory.GetItemCount(ItemIndex)' is obsolete: 'Use .GetItemCountEffective or .GetItemCountPermanent instead.' [/home/runner/work/RainHue/RainHue/RoR2CharacterHue.csproj]
+/home/runner/work/RainHue/RainHue/ItemFx.cs(94,50): warning CS0618: 'Inventory.GetItemCount(ItemIndex)' is obsolete: 'Use .GetItemCountEffective or .GetItemCountPermanent instead.' [/home/runner/work/RainHue/RainHue/RoR2CharacterHue.csproj]
+/home/runner/work/RainHue/RainHue/VanityUI.cs(39,29): warning CS0169: The field 'VanityUI.leftGroup' is never used [/home/runner/work/RainHue/RainHue/RoR2CharacterHue.csproj]
+/home/runner/work/RainHue/RainHue/VanityUI.cs(41,28): warning CS0414: The field 'VanityUI.scroll' is assigned but its value is never used [/home/runner/work/RainHue/RainHue/RoR2CharacterHue.csproj]
+/home/runner/work/RainHue/RainHue/VanityUI.cs(40,23): warning CS0414: The field 'VanityUI.leftAlpha' is assigned but its value is never used [/home/runner/work/RainHue/RainHue/RoR2CharacterHue.csproj]
+    5 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:10.54
+  Determining projects to restore...
+  Restored /home/runner/work/RainHue/RainHue/EnemyHue/EnemyHue.csproj (in 53 ms).
+/home/runner/work/RainHue/RainHue/EnemyHue/Plugin.cs(34,35): warning CS0108: 'Plugin.enabled' hides inherited member 'Behaviour.enabled'. Use the new keyword if hiding was intended. [/home/runner/work/RainHue/RainHue/EnemyHue/EnemyHue.csproj]
+  EnemyHue -> /home/runner/work/RainHue/RainHue/out/bin2/RoR2EnemyHue.dll
+
+Build succeeded.
+
+/home/runner/work/RainHue/RainHue/EnemyHue/Plugin.cs(34,35): warning CS0108: 'Plugin.enabled' hides inherited member 'Behaviour.enabled'. Use the new keyword if hiding was intended. [/home/runner/work/RainHue/RainHue/EnemyHue/EnemyHue.csproj]
+    1 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.39

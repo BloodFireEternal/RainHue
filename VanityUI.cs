@@ -128,7 +128,7 @@ namespace RoR2CharacterHue
                 if (menu) { try { TryAddTab(); } catch (Exception te) { LogOnce("tab", te); } }
                 else gameTab = null;
                 if (!menu) paletteStyled = false;
-                paletteButton.gameObject.SetActive(menu && gameTab == null);
+                paletteButton.gameObject.SetActive(menu && Plugin.ShowPalette.Value && (gameTab == null || open));
                 if (paletteLabel != null) paletteLabel.text = open ? "ARMORY" : "PALETTE";
             }
             catch (Exception e) { LogOnce("menu", e); }
@@ -888,9 +888,27 @@ namespace RoR2CharacterHue
             }
             catch (Exception e) { Plugin.Log.LogWarning("[UI] place failed: " + e.Message); }
             // fallback: our own overlay at the left edge
+            panel.SetParent(transform, false);
             panel.anchorMin = panel.anchorMax = new Vector2(0, 1);
             panel.pivot = new Vector2(0, 1);
-            panel.anchoredPosition = new Vector2(30, -20);
+            float px = 30f;
+            try
+            {
+                // sit to the right of the character selector
+                var cv = GetComponent<Canvas>();
+                float sf = cv != null && cv.scaleFactor > 0 ? cv.scaleFactor : 1f;
+                if (leftPanel != null)
+                {
+                    var c = new Vector3[4];
+                    leftPanel.GetWorldCorners(c);
+                    var sp = RectTransformUtility.WorldToScreenPoint(null, c[2]);
+                    px = sp.x / sf + 16f;
+                }
+                float maxX = Screen.width / sf - 660f * scale - 10f;
+                px = Mathf.Clamp(px, 10f, Mathf.Max(10f, maxX));
+            }
+            catch { }
+            panel.anchoredPosition = new Vector2(px, -20);
             panel.localScale = new Vector3(scale, scale, 1f);
         }
 

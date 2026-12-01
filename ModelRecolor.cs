@@ -257,6 +257,7 @@ namespace RoR2CharacterHue
                 }
             }
 
+            try { ApplyOverlays(model, profile); } catch (System.Exception oe) { if (Plugin.DebugFx.Value) Plugin.Log.LogWarning("[Overlay] " + oe.Message); }
             try { ApplyModelGlows(model, profile, baseSet); } catch (System.Exception ge) { if (Plugin.DebugFx.Value) Plugin.Log.LogWarning("[Glow] " + ge.Message); }
 
             if (Plugin.DebugFx.Value && ModelFxDumped.Add(model.gameObject.name))
@@ -269,6 +270,64 @@ namespace RoR2CharacterHue
             }
         }
 
+
+
+        // ---- shield / barrier / buff overlays: temporary overlays and extra overlay materials on the body
+        private static readonly Dictionary<int, long> OverlayKey = new Dictionary<int, long>();
+        private static readonly Dictionary<string, Material> OverlayMats = new Dictionary<string, Material>();
+
+        private static bool OverlayTint(string matName, CharacterBody body, SurvivorProfile profile, out Tint tint)
+        {
+            tint = Tint.Off;
+            if (string.IsNullOrEmpty(matName)) return false;
+            string item = ItemFx.Match(matName, body);
+            if (item == null) return false;
+            var e = profile.Item(item);
+            if (!e.On) return false;
+            tint = e.Value;
+            return true;
+        }
+
+        private static void ApplyOverlays(CharacterModel model, SurvivorProfile profile)
+        {
+            var body = model.body;
+            var roots = new List<Transform> { model.transform };
+            if (body != null && body.transform != model.transform && !body.transform.IsChildOf(model.transform)) roots.Add(body.transform);
+            foreach (var root in roots)
+            {
+                foreach (var ov in root.GetComponentsInChildren<TemporaryOverlay>(true))
+                {
+                    if (ov == null) continue;
+                    var mi = ov.materialInstance;
+                    string nm = ov.originalMaterial != null ? ov.originalMaterial.name : (mi != null ? mi.name : null);
+                    if (mi == null || !OverlayTint(nm, body, profile, out var t)) continue;
+                    int id = mi.GetInstanceID();
+                    if (OverlayKey.TryGetValue(id, out long k) && k == t.Key) continue;
+                    OverlayKey[id] = t.Key;
+                    { var rc = HueUtil.RecolorMaterial(mi, t, t, true); if (rc != null && rc != mi) mi.CopyPropertiesFromMaterial(rc); }
+                    if (Plugin.DebugFx.Value) Plugin.Log.LogInfo("[Overlay] temp " + nm);
+                }
+                foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null || r is ParticleSystemRenderer) continue;
+                    var mats = r.sharedMaterials;
+                    bool changed = false;
+                    for (int i = 0; i < mats.Length; i++)
+                    {
+                        var sm = mats[i];
+                        if (sm == null || !OverlayTint(sm.name, body, profile, out var t)) continue;
+                        string ck = sm.name + "|" + t.Key;
+                        if (!OverlayMats.TryGetValue(ck, out var nm2) || nm2 == null)
+                        {
+                            nm2 = HueUtil.RecolorMaterial(sm, t, t, true);
+                            OverlayMats[ck] = nm2;
+                        }
+                        if (nm2 != null && nm2 != sm) { mats[i] = nm2; changed = true; }
+                    }
+                    if (changed) r.sharedMaterials = mats;
+                }
+            }
+        }
 
         // ---- natural glows: lights, glowing particles and trails on the model follow the Lights color
         private static readonly Dictionary<int, Color> LightOrig = new Dictionary<int, Color>();

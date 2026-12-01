@@ -13,7 +13,7 @@ namespace RoR2CharacterHue
     {
         public const string Guid = "com.kasai.ror2characterhue";
         public const string Name = "RoR2CharacterHue";
-        public const string Version = "0.13.3";
+        public const string Version = "0.14.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> GameStyle, PlaceInGame;
@@ -101,7 +101,8 @@ namespace RoR2CharacterHue
                 var nu = pc != null ? pc.networkUser : null;
                 if (nu == null || !nu.isLocalPlayer) return 0;
                 string n = b.name.ToLowerInvariant();
-                if (n.Contains("turret") || n.Contains("sentry")) return 2;
+                if (n.Contains("turret") || n.Contains("sentry") || n.Contains("pylon")) return 2;
+                if (n.Contains("mine")) return 3;
                 if (n.Contains("drone")) return 1;
             }
             catch { }

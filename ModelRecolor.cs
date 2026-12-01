@@ -97,12 +97,13 @@ namespace RoR2CharacterHue
         private static readonly Dictionary<CharacterModel, Material[]> MinionOrig = new Dictionary<CharacterModel, Material[]>();
         private static readonly Dictionary<CharacterModel, long> MinionKey = new Dictionary<CharacterModel, long>();
 
-        public static void ApplyFlat(CharacterModel model, Tint t)
+        public static void ApplyFlat(CharacterModel model, Tint t, Tint glow)
         {
             if (model == null) return;
             var infos = model.baseRendererInfos;
             if (infos == null || infos.Length == 0) return;
-            if (MinionKey.TryGetValue(model, out long k) && k == t.Key + 1) return;
+            long fk = t.Key * 31 + glow.Key + 1;
+            if (MinionKey.TryGetValue(model, out long k) && k == fk) return;
             if (!MinionOrig.TryGetValue(model, out var orig))
             {
                 orig = new Material[infos.Length];
@@ -114,12 +115,12 @@ namespace RoR2CharacterHue
                 var info = infos[i];
                 if (orig[i] == null) continue;
                 bool fx = orig[i].shader != null && orig[i].shader.name.Contains("/FX/");
-                var mat = t.On ? HueUtil.RecolorMaterial(orig[i], t, t, fx) : orig[i];
+                var mat = (t.On || glow.On) ? HueUtil.RecolorMaterial(orig[i], t, glow, fx) : orig[i];
                 info.defaultMaterial = mat;
                 if (info.renderer != null) info.renderer.sharedMaterial = mat;
                 infos[i] = info;
             }
-            MinionKey[model] = t.Key + 1;
+            MinionKey[model] = fk;
         }
 
         private static readonly HashSet<int> PodsDone = new HashSet<int>();
@@ -137,7 +138,16 @@ namespace RoR2CharacterHue
                 var mt = b.modelLocator != null ? b.modelLocator.modelTransform : null;
                 var model = mt != null ? mt.GetComponent<CharacterModel>() : null;
                 var e = profile.Channel(kind == 1 ? "drones" : "turrets");
-                ApplyFlat(model, e.On ? e.Value : Tint.Off);
+                Tint armor = e.On ? e.Value : Tint.Off, glow = armor;
+                if (!e.On && kind != 1)
+                {
+                    // placed things follow the attack that made them: armor and glow each have their own part
+                    int slot = (kind == 3) ? 1 : (profile.Display == "Loader" ? 3 : 3);
+                    armor = profile.ResolveFx(slot, 7);
+                    glow = profile.ResolveFx(slot, 8);
+                    if (profile.Layer(slot, 8).On == false && armor.On) glow = armor;
+                }
+                ApplyFlat(model, armor, glow);
             }
             if (profile.Display == "Captain")
             {

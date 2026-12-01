@@ -368,7 +368,8 @@ namespace RoR2CharacterHue
         private static readonly string[] LayerHelp = {
             "Flash and sparks right at the weapon when you fire.", "The bolt, arrow or shot while it flies.",
             "Sparks and explosions where it lands.", "Ground rings, zones and pulses.",
-            "Beams, tracers, chains and trails.", "Turrets, mines, shields and walls you place.", "Auras and dash/blink effects around you." };
+            "Beams, tracers, chains and trails.", "Turrets, mines, shields and walls you place.", "Auras and dash/blink effects around you.",
+            "The body or armor of what you place (turrets, mines, pylons, fists).", "The glowing parts: lights, eyes and energy on it." };
 
         private void Box(float x, float y, float w, float h, string text, Func<Tint> tint, Kind kind, int a, int b, string item, string help, bool wide = false, float fontSize = 15)
         {

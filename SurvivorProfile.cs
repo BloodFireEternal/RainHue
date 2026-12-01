@@ -14,9 +14,9 @@ namespace RoR2CharacterHue
         public static readonly string[] PartLabels = { "Suit", "Bubble", "Lights", "Weapons" };
         public static readonly string[] SlotLabels = { "Primary skill", "Secondary skill", "Utility skill", "Special skill" };
         public static readonly string[] SlotShort = { "PRIMARY", "SECONDARY", "UTILITY", "SPECIAL" };
-        public static readonly string[] LayerLabels = { "Muzzle", "Projectile", "Impact", "Area", "Beam / Trail", "Deployable", "Aura / Dash" };
-        public const int LayerCount = 7;
-        private const string LayerKeys = "MPIATDB"; // Muzzle Projectile Impact Area Trail Deployable Buff
+        public static readonly string[] LayerLabels = { "Muzzle", "Projectile", "Impact", "Area", "Beam / Trail", "Deployable", "Aura / Dash", "Armor / Body", "Glow" };
+        public const int LayerCount = 9;
+        private const string LayerKeys = "MPIATDBRG"; // Muzzle Projectile Impact Area Trail Deployable Buff
 
         // Skills per survivor (default loadout, alternates after "/") and which effect layers actually exist for them.
         private static readonly Dictionary<string, string[]> SkillTable = new Dictionary<string, string[]>
@@ -25,13 +25,13 @@ namespace RoR2CharacterHue
             { "Huntress",   new[] { "Strafe / Flurry|MPI", "Laser Glaive|PTI", "Blink / Phase Blink|BA", "Arrow Rain / Ballista|MPAI" } },
             { "Bandit",     new[] { "Burst / Blast|MTI", "Serrated Shiv|PI", "Smoke Bomb|AB", "Lights Out / Desperado|MTI" } },
             { "MUL-T",      new[] { "Nailgun / Rebar|MPI", "Blast Canister|PIA", "Transport Mode|BA", "Power Mode / Retool|B" } },
-            { "Engineer",   new[] { "Bouncing Grenades|PIA", "Pressure Mines|DAI", "Bubble Shield|DB", "TR12 / TR58 Turret|DMTI" } },
+            { "Engineer",   new[] { "Bouncing Grenades|PIA", "Pressure Mines|DAIRG", "Bubble Shield|DBG", "TR12 / TR58 Turret|DMTIRG" } },
             { "Artificer",  new[] { "Flame Bolt / Charged Bolt|MPI", "Nano-Bomb / Lightning|PIA", "Snapfreeze|DA", "Flamethrower / Ion Surge|MTAB" } },
             { "Mercenary",  new[] { "Laser Sword|MIB", "Whirlwind|AB", "Blinding Assault|TB", "Eviscerate|IB" } },
             { "REX",        new[] { "Bramble Volley|MPI", "Drill / Seed Burst|PI", "Tangling Growth|AD", "Seed Barrage / Harvest|PAIM" } },
-            { "Loader",     new[] { "Knuckleboom|MI", "Grapple Fist|TI", "Charged Gauntlet|BIA", "Pylon / Thunderslam|ADI" } },
+            { "Loader",     new[] { "Knuckleboom|MI", "Grapple Fist|PTIRG", "Charged Gauntlet / Thunderslam|BIA", "M551 Pylon|DAIRG" } },
             { "Acrid",      new[] { "Vicious Wounds|IB", "Neurotoxin|MPI", "Caustic Leap|AI", "Epidemic|PIA" } },
-            { "Captain",    new[] { "Vulcan Shotgun|MTI", "Power Tazer|PI", "Orbital Probe / Supply Beacon|DA", "Orbital Strike / Beacon|AI" } },
+            { "Captain",    new[] { "Vulcan Shotgun|MTI", "Power Tazer|PI", "Orbital Probe / Supply Beacon|DARG", "Orbital Strike / Beacon|AI" } },
             { "Railgunner", new[] { "Pulse Cannon|MTI", "Sniper Rifle|MTI", "Polar Field|AB", "Supercharge / Cryocharge|MTIB" } },
             { "Void Fiend", new[] { "Drown / Suppress|MBI", "Flood / Corrupted Cannon|MPI", "Trespass|BAT", "Corrupted Cannon / Flood|MPA" } },
             { "Seeker",     new[] { "Spirit Punch|MI", "Unseen Hand|PI", "Meditate / Sojourn|BA", "Palm Blast|PAI" } },
@@ -112,7 +112,7 @@ namespace RoR2CharacterHue
         {
             var a = AllowedLayers(slot);
             if (Array.IndexOf(a, layer) >= 0) return layer;
-            int[] chain = layer == 4 ? new[] { 1, 2 } : layer == 5 ? new[] { 3, 2 } : layer == 6 ? new[] { 3, 0 } : layer == 0 ? new[] { 1, 4 } : layer == 3 ? new[] { 2, 1 } : new[] { 2, 3 };
+            int[] chain = layer == 7 ? new[] { 5, 1 } : layer == 8 ? new[] { 7, 5, 1 } : layer == 4 ? new[] { 1, 2 } : layer == 5 ? new[] { 3, 2 } : layer == 6 ? new[] { 3, 0 } : layer == 0 ? new[] { 1, 4 } : layer == 3 ? new[] { 2, 1 } : new[] { 2, 3 };
             foreach (var c in chain) if (Array.IndexOf(a, c) >= 0) return c;
             return a[0];
         }
@@ -167,7 +167,7 @@ namespace RoR2CharacterHue
             var l = Layer(slot, layer);
             if (l.On) return l.Value;
             // corrupted-form / extra layers share the skill's base layers, so one setting colors everything
-            for (int b = 0; b < 2; b++) { if (b == layer) continue; var bl = Layer(slot, MapLayer(slot, b)); if (bl.On) return bl.Value; }
+            for (int b = 0; layer >= 4 && layer < 7 && b < 2; b++) { if (b == layer) continue; var bl = Layer(slot, MapLayer(slot, b)); if (bl.On) return bl.Value; }
             var s = Skill(slot);
             if (s.On) return s.Value;
             int f = Follow[slot].Value;

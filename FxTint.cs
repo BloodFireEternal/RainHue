@@ -81,7 +81,7 @@ namespace RoR2CharacterHue
         /// <summary>Attack layer: 0 muzzle, 1 projectile, 2 impact, 3 area.</summary>
         public static int GuessLayer(string rawName, bool isProjectile, bool attachedToBody)
         {
-            if (isProjectile) return 1;
+            if (isProjectile) { string pn = rawName.ToLowerInvariant(); return (pn.Contains("mine") || pn.Contains("fist") || pn.Contains("hook")) ? 7 : 1; }
             string n = rawName.ToLowerInvariant();
             if (n.Contains("turret") || n.Contains("mine") || n.Contains("drone") || n.Contains("totem") || n.Contains("wall") || n.Contains("shield") || n.Contains("barrier") || n.Contains("bubble") || n.Contains("beacon") || n.Contains("pylon") || n.Contains("deploy")) return 5;
             if (n.Contains("aura") || n.Contains("buff") || n.Contains("sprint") || n.Contains("haste") || n.Contains("dash") || n.Contains("slide") || n.Contains("blink")) return 6;
@@ -163,6 +163,7 @@ namespace RoR2CharacterHue
                     var me = Plugin.LocalBody();
                     var mp = me != null ? Plugin.FindProfile(me.name) : null;
                     var te = mp != null ? mp.Channel(kind == 1 ? "drones" : "turrets") : null;
+                    if (te != null && !te.On && mp != null && kind != 1) { var rt = mp.ResolveFx(kind == 3 ? 1 : 3, 8); if (rt.On) { FxTint.Apply(fx, rt); if (extra != null) FxTint.Apply(extra, rt); } return; }
                     if (te != null && te.On) { FxTint.Apply(fx, te.Value); if (extra != null) FxTint.Apply(extra, te.Value); }
                 }
                 return;
